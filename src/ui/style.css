@@ -1,0 +1,331 @@
+/*
+ * The interface.
+ *
+ * Two visual languages, deliberately not blended:
+ *
+ *   the village   warm, earthy, soot. It is 1895 and it is wet.
+ *   the kit       cyan on near-black. Modern, cold, and the only thing on screen
+ *                 that is sharp. Anything the investigator brought with them looks
+ *                 like it does not belong, because it does not.
+ *
+ * Everything scientific is real text at 15px or more. Nothing a student might need to
+ * copy is ever drawn as pixels.
+ */
+
+:root {
+  --ink: #E8E0CE;
+  --parchment: #CFC3A6;
+  --timber: #4C3A2A;
+  --timber-dark: #2E2219;
+  --soot: #1A1511;
+
+  --kit-bg: #0C1726;
+  --kit-panel: #17283F;
+  --kit-line: #1F3B52;
+  --cyan: #4FE3D7;
+  --cyan-dim: #2A8F8A;
+  --green: #6FE08A;
+  --amber: #E8B44A;
+  --red: #D9544B;
+
+  --ui: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+/* .panel-sheet sets display:flex and .panel-dialogue sets display:grid, and both of
+   those beat the display:none that the `hidden` attribute brings with it. Without this
+   line every panel in the document is on screen at once. */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #07090B;
+  color: var(--ink);
+  font: 15px/1.55 var(--ui);
+}
+
+/* The canvas. Nearest-neighbour everywhere: this is the single most important
+   declaration in the file, and without it every edge in the game goes soft. */
+#game, #game canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+#game { position: fixed; inset: 0; }
+#game canvas { display: block; }
+
+/* ───────────────────────── hud ───────────────────────── */
+
+#hud {
+  position: fixed;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  letter-spacing: .06em;
+  color: var(--parchment);
+  background: linear-gradient(180deg, rgba(10, 8, 6, .88), rgba(10, 8, 6, 0));
+  pointer-events: none;
+}
+#hud .spacer { flex: 1; }
+#hud .sep { opacity: .45; }
+#hud-place { text-transform: uppercase; color: var(--ink); }
+
+.hud-btn {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: var(--parchment);
+  background: rgba(26, 21, 17, .85);
+  border: 1px solid var(--timber);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.hud-btn:hover { color: var(--ink); border-color: var(--parchment); }
+
+/* The two buttons for things the investigator carries are cold, like the kit. */
+.hud-btn.is-kit {
+  color: var(--cyan);
+  border-color: var(--cyan-dim);
+  background: rgba(12, 23, 38, .9);
+}
+.hud-btn.is-kit:hover { background: var(--kit-panel); color: #BFFBF4; }
+
+kbd {
+  font: inherit;
+  font-size: 10px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  opacity: .7;
+}
+
+#controls {
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0;
+  padding: 6px 12px 8px;
+  text-align: center;
+  font-size: 11.5px;
+  letter-spacing: .05em;
+  color: rgba(207, 195, 166, .75);
+  background: linear-gradient(0deg, rgba(10, 8, 6, .88), rgba(10, 8, 6, 0));
+  pointer-events: none;
+}
+
+/* ───────────────────────── panels ───────────────────────── */
+
+#scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 8, 10, .62);
+  z-index: 50;
+}
+
+.panel { position: fixed; z-index: 60; }
+
+.panel-close {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: .7;
+  padding: 2px 6px;
+}
+.panel-close:hover { opacity: 1; }
+
+/* dialogue: a box across the bottom, as it should be */
+.panel-dialogue {
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: min(720px, calc(100vw - 32px));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 14px;
+  background: linear-gradient(180deg, #241B14, #19120D);
+  border: 2px solid var(--timber);
+  box-shadow: 0 0 0 2px #0C0907, 0 14px 40px rgba(0, 0, 0, .7);
+}
+#dlg-portrait {
+  width: 96px;
+  height: 96px;
+  /* The sheet URL is set from JS so it goes through Vite's base and keeps working
+     when the game is deployed into a subdirectory. */
+  background-size: auto 96px;        /* 32px frames at 3× */
+  background-position: calc(var(--frame, 0) * -96px) 0;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  border: 2px solid var(--timber-dark);
+}
+.dlg-text strong {
+  display: block;
+  font-size: 13px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--amber);
+  margin-bottom: 6px;
+}
+#dlg-text { margin: 0; color: var(--ink); }
+.more { margin: 10px 0 0; font-size: 11px; opacity: .6; }
+
+/* sheets: the case, the notebook, the laboratory */
+.panel-sheet {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(760px, calc(100vw - 40px));
+  max-height: min(82vh, 760px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #241B14, #1A130E);
+  border: 2px solid var(--timber);
+  box-shadow: 0 0 0 2px #0C0907, 0 18px 50px rgba(0, 0, 0, .75);
+}
+.panel-sheet header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--timber);
+}
+.panel-sheet h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--parchment);
+}
+.panel-body { padding: 16px 18px 20px; overflow: auto; }
+.panel-body p { margin: 0 0 12px; }
+.panel-body h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+/* The laboratory is the kit, so it is cold and it is not made of wood. */
+.is-instrument {
+  background: linear-gradient(180deg, var(--kit-panel), var(--kit-bg));
+  border-color: var(--cyan-dim);
+  box-shadow: 0 0 0 2px #04080E, 0 0 32px rgba(79, 227, 215, .12), 0 18px 50px rgba(0, 0, 0, .75);
+}
+.is-instrument header { border-bottom-color: var(--kit-line); }
+.is-instrument h2 { color: var(--cyan); }
+.is-instrument h3 { color: var(--cyan); }
+.lab-note { color: #8FB4C0; font-size: 13px; }
+
+.sample { border: 1px solid var(--kit-line); padding: 12px 14px; margin-bottom: 14px; }
+.sample .prov { color: #8FB4C0; font-size: 13px; font-style: italic; }
+.sample dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 10px 0 0;
+}
+.sample dt { color: var(--cyan-dim); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.sample dd { margin: 0; display: flex; align-items: baseline; gap: 10px; }
+.sample code {
+  font: inherit;
+  font-size: 15px;
+  color: var(--green);
+  user-select: all;          /* one click selects the whole value, ready to paste */
+  word-break: break-all;
+}
+.copy {
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--cyan-dim);
+  background: none;
+  border: 1px solid var(--kit-line);
+  padding: 1px 6px;
+  cursor: pointer;
+  flex: none;
+}
+.copy:hover { color: var(--cyan); border-color: var(--cyan-dim); }
+
+.tools { display: grid; gap: 8px; }
+.tools a {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  text-decoration: none;
+  color: var(--cyan);
+  border: 1px solid var(--kit-line);
+  background: rgba(79, 227, 215, .04);
+}
+.tools a:hover { background: rgba(79, 227, 215, .1); border-color: var(--cyan-dim); }
+.tools a span { color: #8FB4C0; font-size: 12.5px; }
+
+/* ───────────────────────── notebook ───────────────────────── */
+
+.finding { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid rgba(76, 58, 42, .6); }
+.finding label { display: block; margin-bottom: 7px; color: var(--ink); }
+.field { display: flex; gap: 8px; }
+.finding input {
+  flex: 1;
+  font: inherit;
+  font-size: 15px;
+  padding: 7px 10px;
+  color: var(--ink);
+  background: #120D09;
+  border: 1px solid var(--timber);
+}
+.finding input:focus { outline: 2px solid var(--amber); outline-offset: -1px; }
+.finding button {
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: .08em;
+  padding: 0 14px;
+  color: var(--parchment);
+  background: var(--timber-dark);
+  border: 1px solid var(--timber);
+  cursor: pointer;
+}
+.finding .status { margin: 7px 0 0; font-size: 13px; min-height: 1.2em; color: var(--green); }
+.finding .status.is-wrong { color: var(--red); }
+.finding.is-solved input { color: var(--green); border-color: var(--cyan-dim); }
+.finding.is-solved button { color: var(--green); border-color: var(--cyan-dim); cursor: default; }
+
+.free { margin-top: 18px; }
+.free label { display: block; margin-bottom: 4px; }
+.free .hint { font-size: 12.5px; color: rgba(207, 195, 166, .65); margin: 0 0 8px; }
+.free textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 11px;
+  color: var(--ink);
+  background: #120D09;
+  border: 1px solid var(--timber);
+  resize: vertical;
+}
+
+.conclusion {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--cyan-dim);
+  background: rgba(79, 227, 215, .05);
+}
+
+@media (max-width: 560px) {
+  .panel-dialogue { grid-template-columns: auto minmax(0, 1fr); }
+  .panel-dialogue .panel-close { grid-column: 2; justify-self: end; }
+  #dlg-portrait {
+    width: 64px; height: 64px;
+    background-size: auto 64px;
+    background-position: calc(var(--frame, 0) * -64px) 0;
+  }
+  .sample dl { grid-template-columns: minmax(0, 1fr); }
+}

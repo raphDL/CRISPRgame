@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SALTWATER — a CRISPR investigation</title>
+<link rel="stylesheet" href="./src/ui/style.css">
+</head>
+<body>
+
+<!-- The village. Everything in here is pixels. -->
+<div id="game"></div>
+
+<!-- The interface. Everything in here is real text, because the student has to be able
+     to select a coordinate and paste it into ClinVar. -->
+<div id="hud">
+  <span id="hud-place">—</span>
+  <span class="sep">·</span>
+  <span id="hud-clock">—</span>
+  <span class="spacer"></span>
+  <button id="btn-brief" class="hud-btn">The case</button>
+  <button id="btn-lab" class="hud-btn is-kit">Laboratory <kbd>L</kbd></button>
+  <button id="btn-notebook" class="hud-btn is-kit">Notebook <kbd>N</kbd></button>
+</div>
+
+<p id="controls">Arrows or WASD to walk · click to go somewhere · <kbd>E</kbd> to speak, or to open a door</p>
+
+<div id="scrim" hidden></div>
+
+<!-- dialogue -->
+<section id="dialogue" class="panel panel-dialogue" hidden>
+  <div id="dlg-portrait" aria-hidden="true"></div>
+  <div class="dlg-text">
+    <strong id="dlg-name">—</strong>
+    <p id="dlg-text"></p>
+    <p id="dlg-more" class="more" hidden>Press <kbd>E</kbd> again for more</p>
+  </div>
+  <button class="panel-close" aria-label="Close">✕</button>
+</section>
+
+<!-- the case -->
+<section id="brief" class="panel panel-sheet" hidden>
+  <header><h2>Case</h2><button class="panel-close" aria-label="Close">✕</button></header>
+  <div id="brief-body" class="panel-body"></div>
+</section>
+
+<!-- the portable laboratory -->
+<section id="lab" class="panel panel-sheet is-instrument" hidden>
+  <header><h2>Portable laboratory</h2><button class="panel-close" aria-label="Close">✕</button></header>
+  <div id="lab-body" class="panel-body"></div>
+</section>
+
+<!-- the notebook -->
+<section id="notebook" class="panel panel-sheet" hidden>
+  <header><h2>Notebook</h2><button class="panel-close" aria-label="Close">✕</button></header>
+  <div id="nb-body" class="panel-body"></div>
+</section>
+
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

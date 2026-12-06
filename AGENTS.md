@@ -1,0 +1,176 @@
+# AGENTS.md — SALTWATER
+
+**Project:** a CRISPR investigation game for DTU course 22240.
+**Instructor and scientific director:** the repository owner. He owns the science; the
+agent owns the implementation.
+**Read this file before doing anything else in this repository.**
+
+---
+
+## 1. What this is
+
+A top-down pixel-art RPG. The player is a scientific investigator with modern equipment,
+working in a village that does not have any. They walk, talk to people, take samples,
+read them on a portable laboratory, and go to the real public archives to find out what
+the readings mean.
+
+The guiding principle, and the reason the project exists:
+
+> **The world provides the mystery. Real scientific tools provide the evidence.
+> The student provides the reasoning.**
+
+### The setting, and the problem with it
+
+The village is late nineteenth century. The science is present-day and comes from a
+contemporary course about gene editing. That gap is deliberate — it is the premise —
+but it is also the project's standing risk, and it was adopted knowingly:
+
+- The course's three safety cases are **modern clinical-trial investigations**. None of
+  them can happen in 1895. Only the *identification* layer of a case travels back.
+- Therefore: the village supplies the **stakes** (an inherited illness nobody here can
+  name) and the investigator's instruments supply the **reading**. The regulatory
+  layer — a sponsor, a dossier, a determination — has no nineteenth-century form and
+  must not be forced into one.
+- Everything invented to bridge the gap is fiction and is **marked as a proposal**. See
+  §4.
+
+## 2. Hard constraints
+
+Not negotiable without the instructor's explicit say-so.
+
+- **Phaser 3 + TypeScript + Vite.** Approved on 6 December 2026, replacing an earlier
+  no-build rule. A build step is now allowed; `npm install` is now required.
+- **Deploys to GitHub Pages in a subdirectory.** `vite.config.ts` sets `base: './'`.
+  **Never write a path starting with `/`.** Check this before every deploy; it is the
+  single setting that silently breaks hosting.
+- **No backend, no database, no API keys, no student accounts, no AI service at
+  runtime.** Progress lives in LocalStorage and nothing is transmitted anywhere.
+- **The game must not do the student's science.** No internal BLAST, no alignment, no
+  sequence interpretation, no answer-generating assistant. The portable laboratory
+  *displays and exports*; the student leaves for ClinVar, Ensembl, UCSC and Benchling
+  and comes back with findings. A progress bar that ends in a verdict is the exact
+  thing this rule exists to forbid.
+- **Never invent scientific content.** No sequence, coordinate, accession, clinical
+  value or mechanism that is not in `../22240-CRISPR-main/` or explicitly approved.
+  New scientific content is marked `STATUS: PROPOSAL — awaiting instructor approval`.
+- **No network at runtime** except links the student clicks, which open in a new tab.
+- **Do not push to any remote or change GitHub settings** unless told to. Local git only.
+- **Do not modify `../22240-CRISPR-main/`.** Read-only reference material.
+
+## 3. Anything scientific is DOM text, never pixels
+
+A coordinate the student cannot select is a coordinate they cannot paste into ClinVar.
+
+- The village is a canvas. **Everything else is HTML on top of it.**
+- Sequences, coordinates and accessions are real text at 15px or more, with
+  `user-select: all` and a copy button.
+- Nothing a student might need to carry elsewhere is ever drawn into the canvas.
+
+This is why `src/game/systems/bus.ts` exists: it is the only channel between the two,
+so neither imports the other.
+
+## 4. The withholding discipline
+
+`../22240-CRISPR-main/_keys/safety/case-00N/INSTRUCTOR_NOTES.md` records, per case,
+exactly what the student page deliberately does *not* say. **This is the single most
+important thing to preserve.**
+
+Case 001 does not state the editor's activity window, does not say the editor acts on
+more than one base, never uses the word *bystander*, and does not give CFTR's length.
+An earlier draft of that page leaked the finding through an annotation and it was
+removed on purpose.
+
+**Atmosphere must not become a leak channel.** A villager who says the wrong helpful
+thing destroys a case as thoroughly as printing the answer key. Every line in
+`src/content/npcs.ts` was written against this rule and must be re-checked against it
+whenever it changes. Before adding any text to any case, check it against that case's
+`INSTRUCTOR_NOTES.md`.
+
+Nothing from `_keys/` ships. No figure showing a BLAST result or a Benchling off-target
+panel ships.
+
+## 5. Answer checking
+
+- Gated on **structured facts only** — a codon, an exon number, an accession. Never on
+  free prose.
+- Tolerant of the forms a student actually types: `exon 1`, `1`, `exon 1 of 27`;
+  `ATG`, `atg`, `5'-ATG-3'`. See `src/game/systems/answers.ts`.
+- Expected values stored **hashed**. A static site cannot hide its own logic — this is
+  a speed bump, not security, and the exercise is formative rather than an exam.
+- A wrong answer is **rejected and not corrected**. No "close", no hints, no reveal.
+- **Free prose is recorded and never scored.** The game must never tell a student their
+  reasoning is right.
+
+## 6. Architecture
+
+```
+tools/            asset generators. Run with `npm run assets`.
+  png.mjs           a minimal PNG writer over node:zlib, and a pixel canvas
+  make-tiles.mjs    the 16×16 tileset; tile index order is a contract
+  make-actors.mjs   4-direction walk sheets, one per costume
+  make-portraits.mjs 32×32 dialogue portraits
+  make-assets.mjs   writes public/assets/*.png AND src/content/tile-index.ts
+
+public/assets/    generated PNGs. Ordinary images: open them, paint over them,
+                  keep the dimensions and frame order, and the game will not notice.
+
+src/content/      DATA ONLY. No logic, no imports from src/game.
+  palette.ts        every colour in the game
+  village.ts        the 32×32 map as character art, plus doors and spawns
+  interiors.ts      one small map per building
+  npcs.ts           who is in the village and what they say
+  investigation.ts  the case: samples, findings, hashed answers, outbound tools
+  tile-index.ts     GENERATED. Do not edit.
+  portrait-index.ts GENERATED. Do not edit.
+
+src/game/         the engine. Knows nothing about CFTR or the nineteenth century.
+  scenes/BootScene.ts   loading and the animation table
+  scenes/WorldScene.ts  the village and every interior, in one scene
+  systems/maps.ts       character art → tiles and a passability grid
+  systems/answers.ts    normalisation and hashed checking
+  systems/clock.ts      day and night
+  systems/weather.ts    rain and mist
+  systems/bus.ts        the canvas ↔ DOM channel
+
+src/ui/           the DOM interface: dialogue, laboratory, notebook.
+```
+
+### The rule that keeps it modular
+
+**Adding content must never mean editing the engine.** A new village, a new character,
+a new instrument or a new investigation is a new file in `src/content/` and nothing
+else. If a piece of content needs an engine change, the content format is wrong — say
+so rather than special-casing it.
+
+## 7. How to extend it
+
+| To add | Do this |
+|---|---|
+| **A character** | Append to `NPCS` in `src/content/npcs.ts`. For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
+| **A building** | Draw its block into `OBJECTS` in `village.ts`, add a door tile, point `DOORS` at an id, and add that interior to `interiors.ts`. |
+| **A tile** | Add a painter to `tools/make-tiles.mjs` and **append** it to `TILES` — never reorder, or every existing map scrambles. Run `npm run assets`. |
+| **An investigation** | A new file shaped like `src/content/investigation.ts`. Compute hashes with `node -e "console.log(require('crypto').createHash('sha256').update('ANSWER').digest('hex'))"`. |
+| **An instrument** | A readout block in the investigation's `samples`, and a link in `tools`. It displays; it does not interpret. |
+| **A historical period** | A palette in `palette.ts` and a tileset variant. The engine does not know what century it is. |
+
+## 8. Working practice
+
+- One feature at a time. The game runs after every milestone.
+- **Do not claim something works unless it has been tested in a browser.** Label
+  unverified work as such. Check the console.
+- Make low-risk implementation decisions independently. **Ask the instructor** before
+  changing scientific content, learning objectives, expected interpretations,
+  assessment criteria, major art direction, scope, or deployment.
+- Challenge designs that add complexity without educational value.
+- Report per milestone: what was built, which files changed, how to run it, what passed
+  or failed, known limitations, decisions needed, next task.
+- Local git commits, focused and reversible.
+
+## 9. Open decisions
+
+| # | Decision | Status |
+|---|---|---|
+| V1 | The project name. `saltwater` is a working directory name chosen by the agent, not an approved title. | **Open** |
+| V2 | The folk saying in Mother Bruun's dialogue. Historically attested, but not in the course material, so it is a proposal. | **Open** |
+| V3 | Whether the regulatory layer (sponsor, dossier, determination) ever reaches the village, and in what form. | **Open** |
+| V4 | Whether `clinical-hold/` is retired or kept. It holds the only authored version of case 001's full text. | **Open** |
