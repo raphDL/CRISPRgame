@@ -158,7 +158,12 @@ kbd {
   height: 96px;
   /* The sheet URL is set from JS so it goes through Vite's base and keeps working
      when the game is deployed into a subdirectory. */
-  background-size: auto 96px;        /* 32px frames at 3× */
+  /* The sheet is one row of square frames, so scaling it to 96px tall makes every
+     frame 96px wide and the offset below is exactly one frame per index. That holds
+     for any frame size, which is why raising the portraits from 32 to 48 needed no
+     change here — but the scale must stay an integer multiple or the pixels smear:
+     48 → 96 is 2×. */
+  background-size: auto 96px;
   background-position: calc(var(--frame, 0) * -96px) 0;
   background-repeat: no-repeat;
   image-rendering: pixelated;
@@ -323,9 +328,19 @@ kbd {
   .panel-dialogue { grid-template-columns: auto minmax(0, 1fr); }
   .panel-dialogue .panel-close { grid-column: 2; justify-self: end; }
   #dlg-portrait {
-    width: 64px; height: 64px;
-    background-size: auto 64px;
-    background-position: calc(var(--frame, 0) * -64px) 0;
+    /* 1× rather than a fractional scale: a 48px portrait that is crisp beats a
+       64px one that is interpolated. */
+    width: 48px; height: 48px;
+    background-size: auto 48px;
+    background-position: calc(var(--frame, 0) * -48px) 0;
   }
   .sample dl { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* the sound toggle: the quietest thing in the bar, because it is not the point */
+.hud-btn.is-icon {
+  letter-spacing: .1em;
+  opacity: .75;
+}
+.hud-btn.is-icon:hover { opacity: 1; }
+.hud-btn.is-icon.is-off { opacity: .4; text-decoration: line-through; }

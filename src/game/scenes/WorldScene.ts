@@ -15,18 +15,35 @@ import Phaser from 'phaser';
 import { TILE, TILE_SIZE } from '../../content/tile-index';
 import { parseMap, type ParsedMap, type LegendEntry } from '../systems/maps';
 import {
-  GROUND, OBJECTS, GROUND_LEGEND, OBJECT_LEGEND, DOORS, CHIMNEYS, SPAWN,
+  GROUND, OBJECTS, GROUND_LEGEND, OBJECT_LEGEND, DOORS, SPAWN,
 } from '../../content/village';
 import { INTERIORS, INTERIOR_GROUND, INTERIOR_OBJECTS } from '../../content/interiors';
 import { NPCS, type Npc } from '../../content/npcs';
 import { Clock } from '../systems/clock';
 import { Weather } from '../systems/weather';
 import { bus } from '../systems/bus';
+import { audio } from '../systems/audio';
 
 const T = TILE_SIZE;
 const WALK_MS = 170;          // one tile
 const DIR = { down: 0, left: 1, right: 2, up: 3 } as const;
 type DirName = keyof typeof DIR;
+
+/**
+ * The animated tile families. `first` is resolved from the generated tile index, so
+ * adding a family means adding four tiles and one line here and nothing else.
+ */
+const FAMILY: Record<string, { first: number; count: number; speed: 'sea' | 'leaf' | 'fast' }> = {
+  water: { first: TILE.water0, count: 4, speed: 'sea' },
+  shore: { first: TILE.shore0, count: 4, speed: 'sea' },
+  tree: { first: TILE.tree0, count: 4, speed: 'leaf' },
+  trunk: { first: TILE.trunk0, count: 4, speed: 'leaf' },
+  bush: { first: TILE.bush0, count: 4, speed: 'leaf' },
+  garden: { first: TILE.garden0, count: 4, speed: 'leaf' },
+  flowers: { first: TILE.flowers0, count: 4, speed: 'leaf' },
+  smoke: { first: TILE.smoke0, count: 4, speed: 'fast' },
+  candle: { first: TILE.candle0, count: 2, speed: 'fast' },
+};
 
 interface Actor {
   sprite: Phaser.GameObjects.Sprite;
@@ -42,9 +59,15 @@ interface Actor {
 export class WorldScene extends Phaser.Scene {
   private map!: ParsedMap;
   private place = 'village';
+  /** True while the loaded map is a room rather than the village. */
+  private inside = false;
   private groundLayer!: Phaser.GameObjects.Container;
   private objectLayer!: Phaser.GameObjects.Container;
-  private animatedTiles: Array<{ img: Phaser.GameObjects.Image; family: string; base: number }> = [];
+  private animatedTiles: Array<{ img: Phaser.GameObjects.Image; family: string }> = [];
+  /** Tiles that change after dark: windows lighting up, lamps coming on. */
+  private nightTiles: Array<{ img: Phaser.GameObjects.Image; day: number; night: number }> = [];
+  private glows: Phaser.GameObjects.Image[] = [];
+  private wasNight: boolean | null = null;
   private player!: Actor;
   private npcs: Actor[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
@@ -52,7 +75,7 @@ export class WorldScene extends Phaser.Scene {
   /** Where we came in, so leaving a building puts us back at its door. */
   private returnTo: { x: number; y: number } | null = null;
   private clock = new Clock();
-  private weather!: Weather;
+  weather!: Weather;
   private nightLayer!: Phaser.GameObjects.Rectangle;
   private blocked = false;
 
@@ -61,6 +84,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create() {
+    this.makeGlowTexture();
     this.groundLayer = this.add.container(0, 0).setDepth(0);
     this.objectLayer = this.add.container(0, 0).setDepth(10);
 
@@ -76,6 +100,11 @@ export class WorldScene extends Phaser.Scene {
     this.keys = this.input.keyboard!.addKeys(
       'W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SPACE,ESC',
     ) as Record<string, Phaser.Input.Keyboard.Key>;
+
+    // Browsers will not start audio before a gesture, so the first click or key
+    // press in the world is what wakes it.
+    this.input.on('pointerdown', () => audio.start());
+    this.input.keyboard!.on('keydown', () => audio.start());
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(p));
     this.input.keyboard!.on('keydown-E', () => this.interact());
@@ -97,12 +126,31 @@ export class WorldScene extends Phaser.Scene {
     this.scale.on('resize', () => this.cameras.main.setZoom(this.pickZoom()));
   }
 
+  /**
+   * The warm pool a lamp or a lit window throws on the ground, as one small texture
+   * drawn at scene start. Concentric translucent discs: at this zoom a real light
+   * would be a blur, and blur is the one thing this look cannot have. The discs are
+   * on 2-pixel steps so the falloff stays visibly stepped, like paint rather than
+   * like a shader.
+   */
+  private makeGlowTexture() {
+    if (this.textures.exists('glow')) return;
+    const r = 28;
+    const g = this.make.graphics({ x: 0, y: 0 }, false);
+    for (let i = r; i > 0; i -= 2) {
+      g.fillStyle(0xffd9a0, 0.055 * (1 - i / r) + 0.01);
+      g.fillCircle(r, r, i);
+    }
+    g.generateTexture('glow', r * 2, r * 2);
+    g.destroy();
+  }
+
   /** Put the player somewhere, for tests and for arriving through a door. */
   teleport(tx: number, ty: number) {
     this.path = [];
     this.player.tx = tx;
     this.player.ty = ty;
-    this.player.sprite.setPosition(tx * T + T / 2, ty * T + T / 2 - 4).setDepth(10 + ty);
+    this.player.sprite.setPosition(tx * T + T / 2, ty * T + T / 2 - 4).setDepth(10 + ty + 0.5);
   }
 
   /** Turn on the spot without moving. */
@@ -124,10 +172,25 @@ export class WorldScene extends Phaser.Scene {
     this.place = id;
     this.groundLayer.removeAll(true);
     this.objectLayer.removeAll(true);
+    // Sprites that are not in a layer container have to be destroyed by hand. They
+    // were not, and every trip through a door left the previous room's player and
+    // villagers standing in the new one.
+    for (const g of this.glows) g.destroy();
+    for (const a of [...this.npcs, ...(this.player ? [this.player] : [])]) {
+      // Kill the walk tween first. Its onComplete calls back into playStand, and a
+      // villager caught mid-step when you open a door would wake up holding a
+      // destroyed sprite.
+      this.tweens.killTweensOf(a.sprite);
+      a.sprite.destroy();
+    }
     this.animatedTiles = [];
+    this.nightTiles = [];
+    this.glows = [];
+    this.wasNight = null;
     this.npcs = [];
 
     const inside = id !== 'village';
+    this.inside = inside;
     if (inside) {
       const room = INTERIORS[id];
       if (!room) throw new Error(`no interior "${id}"`);
@@ -147,7 +210,6 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.paintTiles();
-    if (!inside) this.paintChimneys();
     this.spawnNpcs(inside ? id : undefined);
     this.spawnPlayer(tx, ty);
 
@@ -155,6 +217,7 @@ export class WorldScene extends Phaser.Scene {
     const h = this.map.height * T;
     this.cameras.main.setBounds(0, 0, w, h);
     this.weather.setEnabled(!inside);
+    audio.setBed(inside ? 'inside' : 'outside');
   }
 
   private paintTiles() {
@@ -167,31 +230,45 @@ export class WorldScene extends Phaser.Scene {
           const cell = layerCells[y][x];
           if (cell.index < 0) continue;
           const img = this.add.image(x * T, y * T, 'tiles', cell.index).setOrigin(0);
-          // Depth-sort the object layer by row so a tree drawn above the player
-          // overlaps correctly. Ground never needs it.
-          if (container === this.objectLayer) img.setDepth(10 + y);
+          if (container === this.objectLayer) {
+            // Sort by where the object STANDS, not by where this tile is drawn.
+            // A roof three rows above its wall still belongs to the wall's row, and
+            // a tree's canopy belongs to its trunk's — that is what lets the player
+            // pass behind tall things instead of being clipped by them.
+            img.setDepth(10 + y + cell.anchor);
+          }
           container.add(img);
-          if (cell.animate) {
-            this.animatedTiles.push({ img, family: cell.animate, base: cell.index });
+          if (cell.animate) this.animatedTiles.push({ img, family: cell.animate });
+          if (cell.night >= 0) this.nightTiles.push({ img, day: cell.index, night: cell.night });
+          if (cell.glow) {
+            // A warm pool under a street lamp, or spilling from a lit window.
+            //
+            // Drawn ABOVE the night tint, not below it. A lit window under the tint
+            // is a grey window: the one thing that has to stay warm after dark was
+            // the one thing being dimmed with everything else.
+            const g = this.add.image(x * T + T / 2, y * T + T * 0.9, 'glow')
+              .setDepth(41)
+              .setScale(cell.glow)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setAlpha(0);
+            this.glows.push(g);
+          }
+          if (cell.smoke) {
+            const sm = this.add.image(x * T, y * T - T, 'tiles', 0).setOrigin(0)
+              .setDepth(10 + y + cell.anchor + 1);
+            this.objectLayer.add(sm);
+            this.animatedTiles.push({ img: sm, family: 'smoke' });
           }
         }
       }
     }
   }
 
-  private paintChimneys() {
-    for (const [x, y] of CHIMNEYS) {
-      const img = this.add.image(x * T, y * T - T, 'tiles', 0).setOrigin(0).setDepth(200);
-      this.objectLayer.add(img);
-      this.animatedTiles.push({ img, family: 'smoke', base: 0 });
-    }
-  }
-
   private spawnPlayer(tx: number, ty: number) {
     const sprite = this.add
       .sprite(tx * T + T / 2, ty * T + T / 2 - 4, 'actor-investigator', 0)
-      .setDepth(10 + ty)
-      .setOrigin(0.5, 0.65);
+      .setDepth(10 + ty + 0.5)
+      .setOrigin(0.5, 0.7);
     this.player = { sprite, tx, ty, dir: 'down', moving: false };
     this.playStand(this.player);
   }
@@ -201,8 +278,8 @@ export class WorldScene extends Phaser.Scene {
       if ((npc.interior ?? undefined) !== interior) continue;
       const sprite = this.add
         .sprite(npc.x * T + T / 2, npc.y * T + T / 2 - 4, `actor-${npc.sprite}`, 0)
-        .setDepth(10 + npc.y)
-        .setOrigin(0.5, 0.65);
+        .setDepth(10 + npc.y + 0.5)
+        .setOrigin(0.5, 0.7);
       const actor: Actor = { sprite, tx: npc.x, ty: npc.y, dir: 'down', moving: false, npc };
       this.playStand(actor);
       this.npcs.push(actor);
@@ -211,15 +288,22 @@ export class WorldScene extends Phaser.Scene {
 
   /* ───────────────────────── animation ───────────────────────── */
 
+  private sheetOf(a: Actor) {
+    return a.npc ? `actor-${a.npc.sprite}` : 'actor-investigator';
+  }
+
+  /**
+   * Standing still is not a still frame. Columns 4 and 5 of each row are the same
+   * pose breathing — a one-pixel rise and fall, and on the investigator a pulse in
+   * the instrument at his hip. Two frames at two per second is all it takes for a
+   * village to stop looking like a diorama.
+   */
   private playStand(a: Actor) {
-    const sheet = a.npc ? `actor-${a.npc.sprite}` : 'actor-investigator';
-    a.sprite.anims.stop();
-    a.sprite.setTexture(sheet, DIR[a.dir] * 4);
+    a.sprite.play(`${this.sheetOf(a)}-idle-${a.dir}`, true);
   }
 
   private playWalk(a: Actor) {
-    const sheet = a.npc ? `actor-${a.npc.sprite}` : 'actor-investigator';
-    a.sprite.play(`${sheet}-walk-${a.dir}`, true);
+    a.sprite.play(`${this.sheetOf(a)}-walk-${a.dir}`, true);
   }
 
   /* ───────────────────────── movement ───────────────────────── */
@@ -254,7 +338,7 @@ export class WorldScene extends Phaser.Scene {
       duration: WALK_MS,
       onComplete: () => {
         a.moving = false;
-        a.sprite.setDepth(10 + ny);
+        a.sprite.setDepth(10 + ny + 0.5);
         onDone?.();
       },
     });
@@ -418,28 +502,24 @@ export class WorldScene extends Phaser.Scene {
     this.playStand(this.player);
   }
 
-  /** Water, foliage, smoke and candles. Four frames each, driven off one clock. */
+  /**
+   * Water, foliage, smoke and candle flames.
+   *
+   * Every animated family is a run of consecutive tile indices — make-tiles.mjs
+   * guarantees it — so a frame is the family's first index plus n. Three speeds:
+   * the sea and the shore breathe, leaves stir slower than that, and smoke and a
+   * flame move quickly because still smoke reads as a dead house.
+   */
   private tickAnimatedTiles(time: number) {
-    const slow = Math.floor(time / 240) % 4;
-    const fast = Math.floor(time / 130) % 4;
+    const sea = Math.floor(time / 300) % 4;
+    const leaf = Math.floor(time / 460) % 4;
+    const fast = Math.floor(time / 150) % 4;
     for (const t of this.animatedTiles) {
-      const frame = t.family === 'smoke' || t.family === 'candle' ? fast : slow;
-      const count = t.family === 'candle' ? 2 : 4;
-      t.img.setFrame(this.frameFor(t.family, t.base, frame % count));
+      const fam = FAMILY[t.family];
+      if (!fam) continue;
+      const phase = fam.speed === 'fast' ? fast : fam.speed === 'leaf' ? leaf : sea;
+      t.img.setFrame(fam.first + (phase % fam.count));
     }
-  }
-
-  private frameFor(family: string, base: number, frame: number) {
-    // Animated tiles are laid out on consecutive indices, so the nth frame of a family
-    // is simply its first index plus n. make-tiles.mjs guarantees the layout.
-    const starts: Record<string, string> = {
-      water: 'water0', shore: 'shore0', tree: 'tree0',
-      bush: 'bush0', smoke: 'smoke0', candle: 'candle0',
-    };
-    const name = starts[family];
-    if (!name) return base;
-    const first = (TILE as Record<string, number>)[name];
-    return first + frame;
   }
 
   /**
@@ -448,8 +528,28 @@ export class WorldScene extends Phaser.Scene {
    * look is that nothing is blurred.
    */
   private tickLighting() {
-    const dark = this.clock.darkness();
-    this.nightLayer.setFillStyle(0x101a2a, dark * 0.62);
+    const outside = this.clock.darkness();
+    // A room with two small windows is dim at noon and black at night. The floor is
+    // never as bright as the street, which is what makes a doorway worth walking
+    // through, and it gives the hearth and the candles something to be brighter than.
+    const dark = this.inside ? Math.max(0.42, outside * 0.9) : outside;
+    this.nightLayer.setFillStyle(this.inside ? 0x120E0A : 0x101a2a, dark * 0.62);
+
+    // Windows and lamps swap tile, rather than being tinted. A lit window is a
+    // different piece of art from a dark one — warm frame, curtain, a figure's
+    // shadow — and no amount of tinting gets you that.
+    const night = this.clock.isNight();
+    if (night !== this.wasNight) {
+      this.wasNight = night;
+      for (const t of this.nightTiles) t.img.setFrame(night ? t.night : t.day);
+    }
+    // The pools under the lamps come up with the dark, slightly ahead of the swap,
+    // so dusk arrives gradually instead of switching.
+    const lit = Math.max(0, (dark - 0.25) / 0.75);
+    for (const g of this.glows) g.setAlpha(lit);
+
+
+    audio.setDarkness(outside);
     bus.emit('clock', this.clock.toString());
   }
 

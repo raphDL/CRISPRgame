@@ -40,12 +40,19 @@ export interface Npc {
   lines: string[];
 }
 
+/*
+ * Positions are tiles on the village map and are checked against it: each one is a
+ * walkable tile where that person plausibly stands — the fisher on the harbour apron,
+ * the smith outside his own door, the pastor on the church path, the midwife at her
+ * cottage, Grete loose in the square, Ingeborg in the fields. `roam` is a box around
+ * that tile, so a villager drifts and comes back rather than walking out of the story.
+ */
 export const NPCS: Npc[] = [
   {
     id: 'midwife',
     name: 'Mother Bruun',
     sprite: 'midwife',
-    x: 26, y: 26, roam: 2,
+    x: 26, y: 23, roam: 2,
     lines: [
       'You are the one with the lantern that does not burn. I have seen stranger things, but not many.',
       'I have brought ninety children into this village. I can tell you which of them will not see ten, and I can tell you the day I knew.',
@@ -59,7 +66,7 @@ export const NPCS: Npc[] = [
     id: 'fisher',
     name: 'Old Anders',
     sprite: 'fisher',
-    x: 9, y: 5, roam: 3,
+    x: 9, y: 7, roam: 3,
     lines: [
       'Tide is out. Nothing comes in on a tide like this but weather.',
       'My brother went at eight. Coughed like a man of eighty and weighed like a sack of meal.',
@@ -72,7 +79,7 @@ export const NPCS: Npc[] = [
     id: 'priest',
     name: 'Pastor Lind',
     sprite: 'priest',
-    x: 14, y: 17, roam: 1,
+    x: 16, y: 24, roam: 1,
     lines: [
       'The register is in the church. Births on the left, burials on the right. It is not a cheerful book.',
       'I have kept it forty years. My predecessor kept it sixty before me.',
@@ -85,7 +92,7 @@ export const NPCS: Npc[] = [
     id: 'smith',
     name: 'Halvard',
     sprite: 'smith',
-    x: 27, y: 10, roam: 2,
+    x: 28, y: 12, roam: 1,
     lines: [
       'Mind the sparks.',
       'You carry a deal of metal for a man with no trade. None of it I could make.',
@@ -97,7 +104,7 @@ export const NPCS: Npc[] = [
     id: 'child',
     name: 'Grete',
     sprite: 'child',
-    x: 18, y: 19, roam: 4,
+    x: 18, y: 18, roam: 4,
     lines: [
       'Are you from the city? You walk like you are from the city.',
       'My brother had to stay inside again. He is always inside.',
@@ -109,7 +116,7 @@ export const NPCS: Npc[] = [
     id: 'farmer',
     name: 'Ingeborg',
     sprite: 'farmer',
-    x: 7, y: 26, roam: 3,
+    x: 9, y: 29, roam: 3,
     lines: [
       'Ground is wet and the barley knows it.',
       'Three houses on this row. Two have lost a child, and one has not. Same water, same bread, same weather.',

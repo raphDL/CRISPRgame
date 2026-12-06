@@ -106,6 +106,14 @@ export class Canvas {
     this.data[i + 3] = Math.round(oa * 255);
   }
 
+  /** Erase back to transparent. px() cannot do this: alpha 0 is a no-op there. */
+  clear(x, y) {
+    x |= 0; y |= 0;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = (y * this.w + x) * 4;
+    this.data[i] = 0; this.data[i + 1] = 0; this.data[i + 2] = 0; this.data[i + 3] = 0;
+  }
+
   rect(x, y, w, h, hex) {
     for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) this.px(x + i, y + j, hex);
   }

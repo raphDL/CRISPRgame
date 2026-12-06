@@ -1,11 +1,12 @@
 /*
  * Building interiors.
  *
- * Small rooms, hand-laid in the same character art as the village. Each is its own
- * little map with its own exit; stepping on the exit tile puts you back outside at the
- * door you came in by.
+ * Small hand-laid rooms in the same character art as the village. Stepping on the
+ * exit tile puts you back outside at the door you came in by.
  *
- * Same legend as the village, plus 'x' for the way out.
+ * Rooms are deliberately 18 x 13 — wide enough to hold furniture along three walls
+ * and still fit on screen at x3 without scrolling, which means an interior reads as
+ * one room rather than as a corridor you have to explore.
  */
 
 export interface Interior {
@@ -13,122 +14,155 @@ export interface Interior {
   name: string;
   ground: string[];
   objects: string[];
-  /** Where you stand on arriving. */
   spawn: { x: number; y: number };
 }
 
-const EMPTY = '                ';
+const W = 18;
+const H = 13;
 
-/** A plain room: plaster walls, a floor, a door at the bottom. */
-function room(name: string, id: string, objects: string[]): Interior {
-  const w = 16;
-  const h = 12;
-  const ground: string[] = [];
-  for (let y = 0; y < h; y += 1) {
-    if (y === 0 || y === 1) ground.push('P'.repeat(w));              // back wall
-    else if (y === h - 1) ground.push(`${'P'.repeat(7)}x${'P'.repeat(w - 8)}`);
-    else ground.push(`P${'B'.repeat(w - 2)}P`);                       // boards
+/**
+ * Floor, walls, and a doorway in the bottom wall.
+ *
+ *   # back wall (two courses, so the room has a far side rather than an edge)
+ *   . floorboards   r a rug   x the way out
+ */
+function shell(doorX: number): string[] {
+  const rows: string[] = [];
+  rows.push('#'.repeat(W));
+  rows.push('#'.repeat(W));
+  for (let y = 2; y < H - 1; y += 1) {
+    rows.push(`#${'.'.repeat(W - 2)}#`);
   }
-  while (objects.length < h) objects.push(EMPTY);
-  return { id, name, ground, objects: objects.slice(0, h), spawn: { x: 7, y: h - 2 } };
+  const last = `${'#'.repeat(doorX)}x${'#'.repeat(W - doorX - 1)}`;
+  rows.push(last);
+  return rows;
 }
 
+function room(id: string, name: string, objects: string[], doorX = 9): Interior {
+  const ground = shell(doorX);
+  const padded = [...objects];
+  while (padded.length < H) padded.push(' '.repeat(W));
+  return {
+    id,
+    name,
+    ground,
+    objects: padded.slice(0, H).map((r) => r.padEnd(W, ' ')),
+    spawn: { x: doorX, y: H - 2 },
+  };
+}
+
+const _ = ' '.repeat(W);
+
 export const INTERIORS: Record<string, Interior> = {
-  lodging: room('Your lodging', 'lodging', [
-    EMPTY,
-    '   n        n   ',
-    EMPTY,
-    EMPTY,
-    '     L          ',
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
+  lodging: room('lodging', 'Your lodging', [
+    _,
+    '  n     n      n  ',
+    ' BE  S  T  S   dX ',
+    ' X      c      S  ',
+    '                  ',
+    '        R         ',
+    '                  ',
+    '                  ',
+    ' h              h ',
+    ' T                ',
+    ' c              X ',
+    '                  ',
   ]),
-  tavern: room('The tavern', 'tavern', [
-    EMPTY,
-    '  n          n  ',
-    EMPTY,
-    '   C      C     ',
-    EMPTY,
-    '      C   C     ',
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
+
+  tavern: room('tavern', 'The tavern', [
+    _,
+    '  n    n     n    ',
+    ' BE S     S   SS  ',
+    ' BB               ',
+    ' Tc           Tc  ',
+    ' hh           hh  ',
+    '                  ',
+    '        R         ',
+    ' Tc           Tc  ',
+    ' hh           hh  ',
+    '                  ',
+    ' X              X ',
   ]),
-  church: room('The church', 'church', [
-    EMPTY,
-    '   n      n     ',
-    EMPTY,
-    '      L         ',
-    EMPTY,
-    '  C          C  ',
-    EMPTY,
-    '  C          C  ',
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
+
+  church: room('church', 'The church', [
+    _,
+    '     n      n     ',
+    '      A   A       ',
+    '  c     R    c    ',
+    '                  ',
+    ' hhh  h    h  hhh ',
+    '                  ',
+    ' hhh  h    h  hhh ',
+    '                  ',
+    ' hhh  h    h  hhh ',
+    '                  ',
+    '                  ',
+  ], 8),
+
+  smithy: room('smithy', 'The smithy', [
+    _,
+    '  n          n    ',
+    ' XE   T      SS   ',
+    ' X    c       S   ',
+    '                  ',
+    ' B                ',
+    ' B             BB ',
+    '                  ',
+    '                  ',
+    ' Tc            X  ',
+    ' h             X  ',
+    '                  ',
   ]),
-  smithy: room('The smithy', 'smithy', [
-    EMPTY,
-    '    n       n   ',
-    EMPTY,
-    '  C             ',
-    EMPTY,
-    EMPTY,
-    '          C     ',
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
+
+  cottage: room('cottage', 'A cottage', [
+    _,
+    '   n       n      ',
+    ' BE   Tc     dX   ',
+    ' X            S   ',
+    '                  ',
+    '        R         ',
+    '                  ',
+    '                  ',
+    ' h              h ',
+    '                  ',
+    ' X             B  ',
+    '                  ',
   ]),
-  cottage: room('A cottage', 'cottage', [
-    EMPTY,
-    '   n        n   ',
-    EMPTY,
-    EMPTY,
-    '      L         ',
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-  ]),
-  midwifeHouse: room('Mother Bruun\'s house', 'midwifeHouse', [
-    EMPTY,
-    '   n        n   ',
-    EMPTY,
-    '  C         C   ',
-    EMPTY,
-    '      L         ',
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
-    EMPTY,
+
+  midwifeHouse: room('midwifeHouse', "Mother Bruun's house", [
+    _,
+    '  n     n      n  ',
+    ' BE  S     S   dX ',
+    ' X   S     S   S  ',
+    ' Tc               ',
+    ' h      R         ',
+    '                  ',
+    '                  ',
+    '               Tc ',
+    '               h  ',
+    ' X  B             ',
+    '                  ',
   ]),
 };
 
-/** Interior-only legend. */
+/* The interior legends. Walls block, floors do not. */
 export const INTERIOR_GROUND = {
-  P: { tile: 'plaster', walk: false },
-  B: { tile: 'floor', walk: true },
+  '#': { tile: 'plaster', walk: false },
+  // Three boards, scattered by position: one plain, two with a single end-joint.
+  '.': { tile: 'floor', walk: true, scatter: ['floor', 'floor', 'floor', 'floor2', 'floor', 'floor3'] },
   x: { tile: 'door', walk: true, exit: true },
 } as const;
 
 export const INTERIOR_OBJECTS = {
-  n: { tile: 'windowLit', walk: false },
-  C: { tile: 'candle0', walk: false, animate: 'candle' },
-  L: { tile: 'crate', walk: false },
+  n: { tile: 'windowLit', walk: false, glow: 0.5 },
+  E: { tile: 'hearth', walk: false, glow: 1.1 },
+  T: { tile: 'table', walk: false },
+  c: { tile: 'candle0', walk: false, animate: 'candle', glow: 0.45 },
+  R: { tile: 'rug', walk: true },
+  B: { tile: 'barrel', walk: false },
+  X: { tile: 'crate', walk: false },
+  S: { tile: 'shelf', walk: false },
+  A: { tile: 'altar', walk: false },
+  d: { tile: 'bed', walk: false },
+  h: { tile: 'bench', walk: false },
 } as const;

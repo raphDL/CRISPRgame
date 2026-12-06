@@ -1,156 +1,262 @@
 /*
- * Character sprite sheets.
+ * Character sprite sheets. 16 × 24 frames, 4 rows × 6 columns.
  *
- * 16 × 24 frames: a 16-wide body on a 16-wide tile, with 8 pixels of headroom so a hat
- * or a raised arm does not clip. Each sheet is 4 rows × 4 columns:
+ *   row 0 down · row 1 left · row 2 right · row 3 up
+ *   col 0-3     the walk cycle: stand, step, stand, step with the other leg
+ *   col 4-5     idle: the same pose, breathing. Two frames, held for most of a second
  *
- *   row 0 down, row 1 left, row 2 right, row 3 up
- *   col 0 stand, col 1 step, col 2 stand, col 3 step with the other leg
+ * Proportions (STYLE_GUIDE.md §4): roughly four heads tall, which is the SNES
+ * compromise — short enough to read on a 16px grid, long enough not to be a chibi.
+ * Adults are 20px from sole to crown, children 16.
  *
- * The 0-2 repeat is what makes a 4-frame cycle read as a walk rather than a shuffle:
- * the body passes through standing between each step.
+ * Faces here are three or four pixels and that is deliberate. You read a character at
+ * this size from silhouette, palette and gait. The face is the portrait's job.
  *
- * Faces are three or four pixels. That is deliberate and it is the SNES answer: you
- * read a character from silhouette, palette and gait, not from features. The one place
- * a face is drawn large is the dialogue portrait, which is a separate sheet.
+ * Every costume differs in at least two of: silhouette (hat, coat length, bulk),
+ * palette, and gait. One villager in a different shade of brown is not a character.
  */
 
 import { Canvas, mix } from './png.mjs';
 
-export const FW = 16;      // frame width
-export const FH = 24;      // frame height
+export const FW = 16;
+export const FH = 24;
+export const COLUMNS = 6;
 
 /**
- * A costume. Everything that distinguishes one villager from another.
- * @typedef {{skin:string, hair:string, top:string, bottom:string, boot:string,
- *            apron?:string, hat?:string, cloak?:string}} Costume
+ * @typedef {object} Costume
+ * @property {string} skin
+ * @property {string} hair
+ * @property {string} top      the body garment
+ * @property {string} bottom
+ * @property {string} boot
+ * @property {string} [apron]
+ * @property {string} [coat]   a long coat, which changes the silhouette
+ * @property {string} [trim]   a one-pixel accent on the coat
+ * @property {string} [hat]
+ * @property {string} [hatBrim] wide brim: the strongest silhouette cue there is
+ * @property {string} [shawl]
+ * @property {string} [pack]   a backpack, visible from behind and the sides
+ * @property {string} [device] a glowing instrument carried at the hip
+ * @property {boolean} [child]
+ * @property {boolean} [stoop] walks bent: old, or carrying something heavy
  */
 
 export const COSTUMES = {
-  // The investigator. The only person in the village wearing anything this cold:
-  // a modern field coat, cyan trim, against a world of brown. Spotting them in a
-  // crowd from across the square is the point.
-  // Trousers and boots are lighter than the coat on purpose: against a dark hem, dark
-  // legs on dark ground are invisible and the stride is lost.
+  /*
+   * The investigator. Everything about this sprite says "not from here":
+   * a dark technical coat with a cyan seam, a hard-sided pack, and a device at the
+   * hip that is the only light source on any character in the game. Against a village
+   * of browns and greys they should be findable from across the square.
+   */
   investigator: {
-    skin: '#C9A17C', hair: '#2B2722', top: '#1E3A4A', bottom: '#4A5A66',
-    boot: '#2A3540', cloak: '#17283F', trim: '#4FE3D7',
+    skin: '#C9A17C', hair: '#2B2722', top: '#1E3A4A', bottom: '#465662',
+    boot: '#262F38', coat: '#17283F', trim: '#4FE3D7',
+    pack: '#20313E', device: '#4FE3D7',
   },
-  fisher: { skin: '#B98B68', hair: '#3A2E22', top: '#5A6B72', bottom: '#4A3B2E', boot: '#2E2419' },
-  midwife: { skin: '#D2A982', hair: '#4A3524', top: '#6B4A52', bottom: '#3C3028', boot: '#2E2419', apron: '#C8BCA2' },
-  priest: { skin: '#C19A72', hair: '#5A5248', top: '#22201E', bottom: '#22201E', boot: '#1A1714' },
-  child: { skin: '#D8B38C', hair: '#6B5433', top: '#7A6E59', bottom: '#4C3A2A', boot: '#2E2419' },
-  farmer: { skin: '#A87A58', hair: '#2A2520', top: '#6E6A4A', bottom: '#4A3B2E', boot: '#2E2419', hat: '#8A6F42' },
-  smith: { skin: '#9C6F4E', hair: '#211E1A', top: '#3A3430', bottom: '#2E2A26', boot: '#1A1714', apron: '#56453A' },
+  // Weathered, stooped, enormous oilskin. The widest silhouette in the village.
+  fisher: {
+    skin: '#B08258', hair: '#6E6A60', top: '#49565C', bottom: '#3A3028',
+    boot: '#241C14', coat: '#5A6B6E', hat: '#3C4A4E', hatBrim: '#46565A', stoop: true,
+  },
+  // Dark dress, pale shawl, tall. Reads as authority at a glance.
+  midwife: {
+    skin: '#D2A982', hair: '#4A3524', top: '#52303A', bottom: '#2E2028',
+    boot: '#241C14', shawl: '#C8BCA2',
+  },
+  // All black, narrow, flat wide hat. Unmistakable.
+  priest: {
+    skin: '#C19A72', hair: '#5A5248', top: '#1C1A18', bottom: '#1C1A18',
+    boot: '#141210', coat: '#201E1C', hat: '#141210', hatBrim: '#1C1A18',
+  },
+  // Small, bright, bare-headed.
+  child: {
+    skin: '#D8B38C', hair: '#8A6A3C', top: '#8A6E4A', bottom: '#4C3A2A',
+    boot: '#2E2419', child: true,
+  },
+  // Straw hat, apron, broad.
+  farmer: {
+    skin: '#A87A58', hair: '#2A2520', top: '#6E6A4A', bottom: '#4A3B2E',
+    boot: '#2E2419', hat: '#B9933F', hatBrim: '#D8B45E', apron: '#7E7159',
+  },
+  // Leather apron, bare arms, heavy.
+  smith: {
+    skin: '#9C6F4E', hair: '#211E1A', top: '#3A3430', bottom: '#2E2A26',
+    boot: '#1A1714', apron: '#6B4A2E',
+  },
 };
 
 /**
- * Draw one frame.
+ * One frame.
  *
  * @param {Costume} k
- * @param {0|1|2|3} dir  down, left, right, up
- * @param {0|1|2|3} step
- * @param {boolean} child shorter, bigger head — read at a glance as not an adult
+ * @param {0|1|2|3} dir down, left, right, up
+ * @param {number} step 0-3 walk, 4-5 idle
  */
-function frame(k, dir, step, child = false) {
+function frame(k, dir, step) {
   const c = new Canvas(FW, FH);
-  const top = child ? 8 : 4;              // where the head starts
-  const h = child ? 5 : 6;                // head height
-  const bodyTop = top + h;
-  const legTop = child ? 18 : 17;
+  const idle = step >= 4;
+  const child = !!k.child;
+
+  // Vertical layout, measured from the bottom of the 24px cell.
   const ground = 23;
+  const headH = child ? 5 : 6;
+  const legLen = child ? 4 : 6;
+  const legTop = ground - legLen;
+  const bodyH = child ? 6 : 8;
+  const bodyTop = legTop - bodyH + 1;
+  const headTop = bodyTop - headH + 1;
 
-  // A one-pixel bob on the stepping frames. Without it the sprite slides.
-  const bob = step === 1 || step === 3 ? 1 : 0;
-  const y0 = top + bob;
-  const bt = bodyTop + bob;
+  // A one-pixel bob on the stepping frames; the idle breath is also one pixel but on
+  // the torso only, so the feet stay planted.
+  const bob = (!idle && (step === 1 || step === 3)) ? 1 : 0;
+  const breath = (idle && step === 5) ? 1 : 0;
+  const stoop = k.stoop ? 1 : 0;
 
-  // contact shadow, which does not bob — it stays on the ground
+  const hY = headTop + bob + breath + stoop;
+  const bY = bodyTop + bob + breath + stoop;
+
+  /* ── shadow: on the ground, and it never bobs ── */
   c.rect(4, ground, 8, 1, '#00000055');
+  c.rect(5, ground + 1 > 23 ? 23 : ground, 6, 1, '#00000033');
 
-  /* legs */
-  const swing = step === 1 ? 1 : step === 3 ? -1 : 0;
+  /* ── legs ── */
+  const swing = idle ? 0 : step === 1 ? 1 : step === 3 ? -1 : 0;
+  const legDark = mix(k.bottom, '#000000', 0.28);
   if (dir === 1 || dir === 2) {
-    // side-on: one leg in front of the other, so the stride is visible
-    c.rect(6, legTop + bob, 3, ground - legTop - bob, k.bottom);
-    c.rect(6 + swing * 2, legTop + bob, 3, ground - legTop - bob, mix(k.bottom, '#000000', 0.25));
-    c.rect(6 + swing * 2, ground - 1, 4, 1, k.boot);
-    c.rect(6, ground - 1, 3, 1, k.boot);
+    // Side-on: one leg behind the other, so the stride actually reads.
+    const lead = dir === 2 ? swing : -swing;
+    c.rect(7, legTop + bob, 3, legLen, legDark);
+    c.rect(6 + lead, legTop + bob, 3, legLen, k.bottom);
+    c.rect(6 + lead, ground - 1, 4, 1, k.boot);
+    c.rect(7, ground - 1, 3, 1, mix(k.boot, '#000000', 0.25));
   } else {
-    c.rect(5 - (swing > 0 ? 1 : 0), legTop + bob, 3, ground - legTop - bob, k.bottom);
-    c.rect(9 + (swing < 0 ? 1 : 0), legTop + bob, 3, ground - legTop - bob, k.bottom);
+    c.rect(5 - (swing > 0 ? 1 : 0), legTop + bob, 3, legLen, k.bottom);
+    c.rect(9 + (swing < 0 ? 1 : 0), legTop + bob, 3, legLen, legDark);
     c.rect(5 - (swing > 0 ? 1 : 0), ground - 1, 3, 1, k.boot);
     c.rect(9 + (swing < 0 ? 1 : 0), ground - 1, 3, 1, k.boot);
   }
 
-  /* torso */
-  const bodyH = legTop - bodyTop + 1;
-  c.rect(4, bt, 8, bodyH, k.top);
-  c.vline(4, bt, bodyH, mix(k.top, '#ffffff', 0.14));
-  c.vline(11, bt, bodyH, mix(k.top, '#000000', 0.22));
-
-  if (k.apron) {
-    c.rect(5, bt + 2, 6, bodyH - 2, k.apron);
-    c.hline(5, bt + 2, 6, mix(k.apron, '#ffffff', 0.2));
+  /* ── pack, behind the body when facing away ── */
+  if (k.pack && dir === 3) {
+    c.rect(3, bY + 1, 10, bodyH - 1, k.pack);
+    c.hline(3, bY + 1, 10, mix(k.pack, '#ffffff', 0.2));
+    c.rect(5, bY + 3, 6, 1, mix(k.pack, '#000000', 0.35));
   }
-  if (k.cloak) {
-    // A coat to mid-thigh, not to the ankle. Full length covered the legs completely
-    // and the sprite read as a torso sliding along the ground: the walk cycle is in
-    // the legs, so the legs have to be outside the coat.
-    const coatH = bodyH - 1;
-    c.rect(3, bt, 10, coatH, k.cloak);
-    c.vline(3, bt, coatH, mix(k.cloak, '#ffffff', 0.16));
-    c.vline(12, bt, coatH, mix(k.cloak, '#000000', 0.3));
-    c.hline(3, bt + coatH - 1, 10, mix(k.cloak, '#000000', 0.45));   // the hem
-    if (k.trim) {
-      // the cold stripe. One pixel, and it is the brightest thing on the sprite.
-      if (dir !== 3) c.vline(7, bt + 1, bodyH, k.trim);
-      c.hline(3, bt, 10, k.trim + '88');
+
+  /* ── torso ── */
+  const bw = k.coat ? 10 : 8;
+  const bx = k.coat ? 3 : 4;
+  c.rect(bx, bY, bw, bodyH, k.top);
+  c.vline(bx, bY, bodyH, mix(k.top, '#ffffff', 0.16));
+  c.vline(bx + bw - 1, bY, bodyH, mix(k.top, '#000000', 0.26));
+  c.hline(bx, bY, bw, mix(k.top, '#ffffff', 0.1));
+
+  if (k.coat) {
+    // A coat to mid-thigh. Full length hides the legs and the walk goes with them.
+    const coatH = bodyH + 2;
+    c.rect(bx, bY, bw, coatH, k.coat);
+    c.vline(bx, bY, coatH, mix(k.coat, '#ffffff', 0.18));
+    c.vline(bx + bw - 1, bY, coatH, mix(k.coat, '#000000', 0.32));
+    c.hline(bx, bY + coatH - 1, bw, mix(k.coat, '#000000', 0.45));
+    if (dir !== 3) {
+      c.vline(bx + Math.floor(bw / 2), bY + 1, coatH - 2, mix(k.coat, '#000000', 0.3));
+      if (k.trim) c.vline(bx + Math.floor(bw / 2) - 1, bY + 1, coatH - 2, k.trim);
+    }
+    if (k.trim) c.hline(bx, bY, bw, k.trim);
+  }
+  if (k.apron) {
+    c.rect(bx + 1, bY + 2, bw - 2, bodyH + (k.coat ? 1 : 0), k.apron);
+    c.hline(bx + 1, bY + 2, bw - 2, mix(k.apron, '#ffffff', 0.22));
+  }
+  if (k.shawl) {
+    // Over the shoulders and down the front: a distinct silhouette at the collar.
+    c.rect(bx - 1, bY, bw + 2, 3, k.shawl);
+    c.hline(bx - 1, bY, bw + 2, mix(k.shawl, '#ffffff', 0.25));
+    if (dir !== 3) {
+      c.rect(bx + 2, bY + 3, 2, bodyH - 3, mix(k.shawl, '#000000', 0.12));
+      c.rect(bx + bw - 4, bY + 3, 2, bodyH - 3, mix(k.shawl, '#000000', 0.12));
     }
   }
 
-  /* arms, swinging opposite the legs */
-  const armY = bt + 2;
-  if (dir === 1 || dir === 2) {
-    c.rect(dir === 1 ? 3 : 12, armY - swing, 2, 5, mix(k.top, '#000000', 0.18));
-  } else {
-    c.rect(2, armY + swing, 2, 5, mix(k.top, '#000000', 0.18));
-    c.rect(12, armY - swing, 2, 5, mix(k.top, '#000000', 0.18));
+  /* ── pack straps, from the front and side ── */
+  if (k.pack && dir !== 3) {
+    c.vline(bx + 2, bY, bodyH, mix(k.pack, '#000000', 0.2));
+    c.vline(bx + bw - 3, bY, bodyH, mix(k.pack, '#000000', 0.2));
+    if (dir === 1) c.rect(2, bY + 1, 2, bodyH - 2, k.pack);
+    if (dir === 2) c.rect(12, bY + 1, 2, bodyH - 2, k.pack);
   }
 
-  /* head */
-  c.rect(5, y0, 6, h, k.skin);
-  c.rect(5, y0, 6, 2, k.hair);
-  c.rect(5, y0 + h - 1, 6, 1, mix(k.skin, '#000000', 0.22));   // jaw
-  if (dir === 0) {
-    c.px(6, y0 + 3, '#2A2520');
-    c.px(9, y0 + 3, '#2A2520');
-  } else if (dir === 1) {
-    c.px(6, y0 + 3, '#2A2520');
-    c.rect(5, y0 + 1, 3, 2, k.hair);
-  } else if (dir === 2) {
-    c.px(9, y0 + 3, '#2A2520');
-    c.rect(8, y0 + 1, 3, 2, k.hair);
+  /* ── arms ── */
+  const armSwing = idle ? 0 : swing;
+  const armTone = mix(k.coat ?? k.top, '#000000', 0.18);
+  if (dir === 1 || dir === 2) {
+    const ax = dir === 1 ? bx - 1 : bx + bw;
+    c.rect(ax, bY + 2 - armSwing, 2, 5, armTone);
+    c.px(ax, bY + 7 - armSwing, k.skin);
   } else {
-    c.rect(5, y0, 6, 4, k.hair);        // seen from behind: all hair
+    c.rect(bx - 1, bY + 2 + armSwing, 2, 5, armTone);
+    c.rect(bx + bw - 1, bY + 2 - armSwing, 2, 5, armTone);
+    c.px(bx - 1, bY + 7 + armSwing, k.skin);
+    c.px(bx + bw, bY + 7 - armSwing, k.skin);
   }
+
+  /* ── the instrument at the hip: the only lit thing on any character ── */
+  if (k.device && dir !== 3) {
+    const dx = dir === 1 ? 2 : dir === 2 ? 12 : 11;
+    const dy = bY + bodyH - 1;
+    c.rect(dx, dy, 3, 4, '#101D2C');
+    c.rect(dx, dy, 3, 1, mix(k.device, '#000000', 0.35));
+    // the screen, which pulses on the idle frames
+    c.px(dx + 1, dy + 1, idle && step === 5 ? '#BFFBF4' : k.device);
+    c.px(dx + 1, dy + 2, mix(k.device, '#000000', 0.45));
+  }
+
+  /* ── head ── */
+  const hw = child ? 5 : 6;
+  const hx = 8 - Math.floor(hw / 2);
+  c.rect(hx, hY, hw, headH, k.skin);
+  c.vline(hx, hY, headH, mix(k.skin, '#000000', 0.18));
+  c.hline(hx, hY + headH - 1, hw, mix(k.skin, '#000000', 0.28));
+
+  if (dir === 3) {
+    c.rect(hx, hY, hw, headH - 1, k.hair);       // from behind: all hair
+  } else {
+    c.rect(hx, hY, hw, 2, k.hair);
+    if (dir === 0) {
+      c.px(hx + 1, hY + 3, '#2A2520');
+      c.px(hx + hw - 2, hY + 3, '#2A2520');
+      c.px(hx + 2, hY + headH - 2, mix(k.skin, '#6A3A32', 0.5));
+    } else if (dir === 1) {
+      c.px(hx + 1, hY + 3, '#2A2520');
+      c.rect(hx + hw - 2, hY, 2, 3, k.hair);
+    } else {
+      c.px(hx + hw - 2, hY + 3, '#2A2520');
+      c.rect(hx, hY, 2, 3, k.hair);
+    }
+  }
+
+  /* ── hat, drawn last so it sits on top of the hair ── */
   if (k.hat) {
-    c.rect(4, y0 - 1, 8, 2, k.hat);
-    c.rect(5, y0 - 3, 6, 2, mix(k.hat, '#000000', 0.2));
+    if (k.hatBrim) {
+      c.rect(hx - 2, hY + 1, hw + 4, 1, k.hatBrim);
+      c.hline(hx - 2, hY + 1, hw + 4, mix(k.hatBrim, '#ffffff', 0.25));
+      c.rect(hx - 1, hY + 2, hw + 2, 1, mix(k.hat, '#000000', 0.3));
+    }
+    c.rect(hx, hY - 2, hw, 3, k.hat);
+    c.hline(hx, hY - 2, hw, mix(k.hat, '#ffffff', 0.2));
   }
 
   return c;
 }
 
-/** @returns {Canvas} a 4×4 sheet for one costume */
+/** @returns {Canvas} a 6 × 4 sheet for one costume */
 export function buildActor(name) {
   const k = COSTUMES[name];
   if (!k) throw new Error(`no costume named ${name}`);
-  const child = name === 'child';
-  const sheet = new Canvas(FW * 4, FH * 4);
+  const sheet = new Canvas(FW * COLUMNS, FH * 4);
   for (let dir = 0; dir < 4; dir += 1) {
-    for (let step = 0; step < 4; step += 1) {
-      sheet.blit(frame(k, dir, step, child), step * FW, dir * FH);
+    for (let step = 0; step < COLUMNS; step += 1) {
+      sheet.blit(frame(k, dir, step), step * FW, dir * FH);
     }
   }
   return sheet;

@@ -108,11 +108,17 @@ tools/            asset generators. Run with `npm run assets`.
   png.mjs           a minimal PNG writer over node:zlib, and a pixel canvas
   make-tiles.mjs    the 16×16 tileset; tile index order is a contract
   make-actors.mjs   4-direction walk sheets, one per costume
-  make-portraits.mjs 32×32 dialogue portraits
+  make-portraits.mjs 48×48 dialogue portraits
   make-assets.mjs   writes public/assets/*.png AND src/content/tile-index.ts
+  guard.mjs         refuses to overwrite a PNG that has been edited by hand
+
+assets.lock.json  sha-256 of every generated file as the generator last wrote it.
+                  This is how hand-painted art survives `npm run assets`.
 
 public/assets/    generated PNGs. Ordinary images: open them, paint over them,
                   keep the dimensions and frame order, and the game will not notice.
+                  Once you have, the generator leaves them alone until you pass
+                  `npm run assets -- --force`.
 
 src/content/      DATA ONLY. No logic, no imports from src/game.
   palette.ts        every colour in the game
@@ -129,7 +135,8 @@ src/game/         the engine. Knows nothing about CFTR or the nineteenth century
   systems/maps.ts       character art → tiles and a passability grid
   systems/answers.ts    normalisation and hashed checking
   systems/clock.ts      day and night
-  systems/weather.ts    rain and mist
+  systems/weather.ts    fronts of rain and sea fog, passing over minutes
+  systems/audio.ts      synthesised ambience and melody; no audio files, no library
   systems/bus.ts        the canvas ↔ DOM channel
 
 src/ui/           the DOM interface: dialogue, laboratory, notebook.
@@ -142,6 +149,10 @@ a new instrument or a new investigation is a new file in `src/content/` and noth
 else. If a piece of content needs an engine change, the content format is wrong — say
 so rather than special-casing it.
 
+See also **STYLE_GUIDE.md**: palette, tile and sprite dimensions, perspective,
+shadows, animation conventions, and the list of art mistakes this project has already
+made once.
+
 ## 7. How to extend it
 
 | To add | Do this |
@@ -152,6 +163,27 @@ so rather than special-casing it.
 | **An investigation** | A new file shaped like `src/content/investigation.ts`. Compute hashes with `node -e "console.log(require('crypto').createHash('sha256').update('ANSWER').digest('hex'))"`. |
 | **An instrument** | A readout block in the investigation's `samples`, and a link in `tools`. It displays; it does not interpret. |
 | **A historical period** | A palette in `palette.ts` and a tileset variant. The engine does not know what century it is. |
+| **A decoration** | A painter in `make-tiles.mjs`, appended to `TILES`, then one line in `OBJECT_LEGEND` giving its character, whether it blocks, and its `anchor`. Nothing in `src/game/` changes. |
+| **An environmental effect** | Four consecutive tiles named `thing0..thing3`, `animate: 'thing'` in the legend, and one line in `FAMILY` in `WorldScene.ts` saying how fast it runs. |
+| **Something that lights up at night** | `night: 'tileWhenLit'` in the legend, and `glow: <radius multiplier>` if it should throw light on the ground. |
+
+### Prompts that work on this codebase
+
+The layout above is meant to make a change nameable in one sentence. These are the
+shapes that work:
+
+- *"Redraw the barrel in `tools/make-tiles.mjs`: taller, with three iron hoops instead
+  of two. Keep it within 16×16 and to the three-tone rule. Run `npm run assets`."*
+- *"Give the smith a leather cap in `COSTUMES` in `tools/make-actors.mjs`, and the same
+  cap in his portrait."*
+- *"Move the church to the north-west corner of `src/content/village.ts` and put the
+  harbour on the east edge. Keep every door reachable."*
+- *"Add a market stall: a tile, a legend entry with anchor 1, and three of them along
+  the east side of the square."*
+- *"Add a `seagull` effect: four tiles, an animate family, scattered over the quay."*
+
+A prompt that names a file and a rule from STYLE_GUIDE.md will land. A prompt that says
+"make the village look better" will not.
 
 ## 8. Working practice
 

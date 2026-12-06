@@ -14,18 +14,32 @@ export interface Cell {
   walk: boolean;
   /** Animation family, if this cell animates. */
   animate?: string;
+  /**
+   * Rows below this tile where the object it belongs to actually stands.
+   * A house's ridge has anchor 3; a tree's canopy has anchor 1. The renderer sorts
+   * by (row + anchor), which is what lets the player walk behind tall things.
+   */
+  anchor: number;
   door?: boolean;
   exit?: boolean;
-  roof?: boolean;
+  /** Tile index to swap in after dark, or -1. */
+  night: number;
+  /** This tile throws light at night, as a multiple of the standard pool radius. */
+  glow?: number;
+  /** Smoke rises from the tile above this one. */
+  smoke?: boolean;
 }
 
 export interface LegendEntry {
   tile: string;
   walk: boolean;
   animate?: string;
+  anchor?: number;
   door?: boolean;
   exit?: boolean;
-  roof?: boolean;
+  night?: string;
+  glow?: number;
+  smoke?: boolean;
   scatter?: readonly string[];
 }
 
@@ -71,7 +85,7 @@ function parseLayer(
         if (ch !== ' ') {
           throw new Error(`map legend has no entry for "${ch}" at ${x},${y}`);
         }
-        row.push({ index: -1, walk: true });
+        row.push({ index: -1, walk: true, anchor: 0, night: -1 });
         continue;
       }
       const name = entry.scatter ? scatterPick(entry.scatter, x, y) : entry.tile;
@@ -79,9 +93,12 @@ function parseLayer(
         index: tileIndex(name),
         walk: entry.walk,
         animate: entry.animate,
+        anchor: entry.anchor ?? 0,
         door: entry.door,
         exit: entry.exit,
-        roof: entry.roof,
+        night: entry.night ? tileIndex(entry.night) : -1,
+        glow: entry.glow,
+        smoke: entry.smoke,
       });
     }
     out.push(row);

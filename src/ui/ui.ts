@@ -17,6 +17,7 @@ import { INVESTIGATION, type Finding } from '../content/investigation';
 import { isCorrect } from '../game/systems/answers';
 import type { Npc } from '../content/npcs';
 import { PORTRAIT_INDEX } from '../content/portrait-index';
+import { audio } from '../game/systems/audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) =>
   document.querySelector(sel) as T;
@@ -84,8 +85,8 @@ function speak(npc: Npc) {
   $('#dlg-name').textContent = npc.name;
   $('#dlg-text').textContent = line;
 
-  // One row of 32px frames; CSS turns --frame into the offset, so the maths stays
-  // correct when the portrait shrinks on a narrow screen.
+  // One row of square frames; CSS turns --frame into the offset, so the maths stays
+  // correct both at 2× and when the portrait shrinks on a narrow screen.
   $('#dlg-portrait').style.setProperty('--frame', String(PORTRAIT_INDEX[npc.sprite] ?? 0));
 
   const more = (save.lineIndex[npc.id] ?? 0) < npc.lines.length - 1
@@ -252,6 +253,17 @@ export function initUi() {
   $('#btn-lab').onclick = () => { renderLab(); show('lab'); };
   $('#btn-notebook').onclick = () => { renderNotebook(); show('notebook'); };
   $('#btn-brief').onclick = () => show('brief');
+
+  // Sound. The button is also a gesture, so pressing it is what starts the audio
+  // context the first time if the player has not clicked the world yet.
+  const sound = $<HTMLButtonElement>('#btn-sound');
+  const paintSound = () => {
+    sound.textContent = audio.muted ? 'Sound off' : 'Sound on';
+    sound.setAttribute('aria-pressed', String(!audio.muted));
+    sound.classList.toggle('is-off', audio.muted);
+  };
+  sound.onclick = () => { audio.start(); audio.toggleMute(); paintSound(); };
+  paintSound();
   for (const b of document.querySelectorAll<HTMLButtonElement>('.panel-close')) {
     b.onclick = closeAll;
   }
@@ -264,6 +276,7 @@ export function initUi() {
     const k = e.key.toLowerCase();
     if (k === 'l') { e.preventDefault(); renderLab(); show('lab'); }
     if (k === 'n') { e.preventDefault(); renderNotebook(); show('notebook'); }
+    if (k === 'm') { e.preventDefault(); audio.start(); audio.toggleMute(); paintSound(); }
   });
 
   $('#brief-body').innerHTML = `<h3>${INVESTIGATION.title}</h3>`

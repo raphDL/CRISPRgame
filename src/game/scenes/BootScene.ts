@@ -28,16 +28,27 @@ export class BootScene extends Phaser.Scene {
   }
 
   create() {
-    // 4 rows (down, left, right, up) × 4 columns. The 0-2 repeat in the middle is what
-    // makes four frames read as a walk: the body passes through standing each step.
+    // Every actor sheet has the same shape: 4 rows (down, left, right, up) × 6
+    // columns. Columns 0-3 are the walk cycle — contact, pass, contact, pass, so the
+    // body goes through standing twice a step and the gait reads at 16 pixels tall.
+    // Columns 4-5 are the idle pair, the same pose breathing.
     const dirs = ['down', 'left', 'right', 'up'];
+    const C = ACTOR_FRAME.columns;
     for (const name of ACTOR_SHEETS) {
       const sheet = `actor-${name}`;
       dirs.forEach((dir, row) => {
         this.anims.create({
           key: `${sheet}-walk-${dir}`,
-          frames: [0, 1, 2, 3].map((c) => ({ key: sheet, frame: row * 4 + c })),
-          frameRate: 7,
+          frames: [0, 1, 2, 3].map((c) => ({ key: sheet, frame: row * C + c })),
+          frameRate: 8,
+          repeat: -1,
+        });
+        this.anims.create({
+          key: `${sheet}-idle-${dir}`,
+          // Slow, and unsynchronised between characters only by where in the cycle
+          // each one happens to start. Good enough: nobody counts breaths.
+          frames: [4, 5].map((c) => ({ key: sheet, frame: row * C + c })),
+          frameRate: 2,
           repeat: -1,
         });
       });

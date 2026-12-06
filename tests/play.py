@@ -72,6 +72,64 @@ try:
 
     b.js("__w.teleport(18,20); __w.face('up');", settle=0.6)
     b.shot("p4-walk.png")
+
+    # depth: a tree's canopy and its trunk sort at the trunk's row, so the player
+    # walks behind the tree from above and in front of it from below
+    check("tall things sort by where they stand, not where they are drawn",
+          b.js("""const o=__w.map.objects, T=__w.map.height;
+                 let canopy=null;
+                 for (let y=0;y<T;y++) for (let x=0;x<__w.map.width;x++)
+                   if (o[y][x].anchor===1 && o[y][x].animate==='tree') canopy=[x,y];
+                 if(!canopy) return 'no tree found';
+                 const [x,y]=canopy;
+                 return o[y][x].anchor===1 && o[y+1][x].anchor===0;""") is True)
+    check("and the canopy is walkable so you can stand behind it",
+          b.js("return __w.map.objects.some(r=>r.some(c=>c.animate==='tree'&&c.walk));"))
+
+    # night
+    b.js("__w.clock.minutes = 22*60;", settle=1.0)
+    check("windows and lamps light up after dark",
+          b.js("return __w.nightTiles.every(t=>t.img.frame.name==t.night);"),
+          b.js("return __w.nightTiles.slice(0,3).map(t=>[t.img.frame.name,t.night]);"))
+    check("and the light they throw is drawn over the darkness, not under it",
+          b.js("return __w.glows.length>0 && __w.glows.every(g=>g.depth>__w.nightLayer.depth && g.alpha>0.4);"))
+    b.shot("p5-night.png")
+    b.js("__w.clock.minutes = 12*60;", settle=1.0)
+    check("and go out again at midday",
+          b.js("return __w.nightTiles.every(t=>t.img.frame.name==t.day) && __w.glows.every(g=>g.alpha===0);"))
+
+    # going indoors and out again
+    b.js("__w.teleport(15,11); __w.face('down');", settle=0.3)
+    b.send("Input.dispatchKeyEvent", type="keyDown", key="e", code="KeyE", windowsVirtualKeyCode=69)
+    b.send("Input.dispatchKeyEvent", type="keyUp", key="e", code="KeyE", windowsVirtualKeyCode=69)
+    b.pump(1.4)
+    check("a door leads into the building it belongs to",
+          b.js("return document.querySelector('#hud-place').textContent;")=="The tavern")
+    # Sprites live outside the layer containers, so loading a place has to destroy
+    # them by hand. It did not, and every trip through a door left the street's
+    # villagers — and a second copy of the player — standing in the room.
+    check("and the village's people do not come inside with you",
+          b.js("return __w.children.list.filter(o=>o.type==='Sprite').length;")
+          == 1 + b.js("return __w.npcs.length;"),
+          b.js("return __w.children.list.filter(o=>o.type==='Sprite').length;"))
+    b.shot("p6-interior.png")
+
+    # weather is a front that passes, not a filter left switched on
+    check("the weather can be dry",
+          b.js("""const w=__w.weather; w.rainTarget=0; w.rain=0; w.fogTarget=0.2; w.fog=0.2;
+                 return w.describe();""")=="clear")
+    check("and it can rain",
+          b.js("const w=__w.weather; w.rain=0.9; return w.describe();")=="rain")
+    check("and it can fog in",
+          b.js("const w=__w.weather; w.rain=0; w.fog=0.8; return w.describe();")=="fog")
+
+    # sound: synthesised, muted by a control, remembered
+    check("there is a sound control", b.js("return !!document.querySelector('#btn-sound');"))
+    b.js("document.querySelector('#btn-sound').click();", settle=0.3)
+    check("turning it off is remembered",
+          b.js("return localStorage.getItem('saltwater.audio.v1');")=="off")
+    b.js("document.querySelector('#btn-sound').click();", settle=0.3)
+
     check("no console errors after playing", not b.errors, b.errors[:2])
 finally:
     print(f"\n{ok} passed, {fail} failed")
