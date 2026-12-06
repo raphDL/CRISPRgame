@@ -114,6 +114,20 @@ try:
           b.js("return __w.children.list.filter(o=>o.type==='Sprite').length;"))
     b.shot("p6-interior.png")
 
+    # Getting out again. A village door is an object; a room's way out is painted on
+    # the ground, and the lookup used to stop at the object layer — so a building
+    # could be entered and never left.
+    b.js("__w.teleport(__w.map.width>>1, __w.map.height-1);", settle=0.3)
+    b.send("Input.dispatchKeyEvent", type="keyDown", key="e", code="KeyE", windowsVirtualKeyCode=69)
+    b.send("Input.dispatchKeyEvent", type="keyUp", key="e", code="KeyE", windowsVirtualKeyCode=69)
+    b.pump(1.4)
+    check("and you can walk back out of it",
+          b.js("return document.querySelector('#hud-place').textContent;")=="Saltvik",
+          b.js("return document.querySelector('#hud-place').textContent;"))
+    check("coming out puts you back at the door you went in by",
+          b.js("return [__w.player.tx, __w.player.ty];")==[15,12],
+          b.js("return [__w.player.tx, __w.player.ty];"))
+
     # weather is a front that passes, not a filter left switched on
     check("the weather can be dry",
           b.js("""const w=__w.weather; w.rainTarget=0; w.rain=0; w.fogTarget=0.2; w.fog=0.2;

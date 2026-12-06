@@ -121,9 +121,12 @@ export class WorldScene extends Phaser.Scene {
     (window as unknown as Record<string, unknown>).__w = this;
 
     this.cameras.main.setRoundPixels(true);
-    this.cameras.main.startFollow(this.player.sprite, true, 0.12, 0.12);
     this.cameras.main.setZoom(this.pickZoom());
-    this.scale.on('resize', () => this.cameras.main.setZoom(this.pickZoom()));
+    this.frameCamera();
+    this.scale.on('resize', () => {
+      this.cameras.main.setZoom(this.pickZoom());
+      this.frameCamera();
+    });
   }
 
   /**
@@ -213,11 +216,33 @@ export class WorldScene extends Phaser.Scene {
     this.spawnNpcs(inside ? id : undefined);
     this.spawnPlayer(tx, ty);
 
-    const w = this.map.width * T;
-    const h = this.map.height * T;
-    this.cameras.main.setBounds(0, 0, w, h);
+    this.frameCamera();
     this.weather.setEnabled(!inside);
     audio.setBed(inside ? 'inside' : 'outside');
+  }
+
+  /**
+   * Follow the player, or sit still and centre the room.
+   *
+   * An interior is 13 x 10 tiles and at any sensible zoom it is smaller than the
+   * window. Camera bounds have to be DROPPED in that case, not just unfollowed:
+   * Phaser clamps scroll into its bounds, and when the bounds are narrower than the
+   * view the clamp pins the map against the left edge of the screen with black
+   * beside it. No bounds, no clamp, and the room sits in the middle where it
+   * belongs — the player cannot walk out of frame anyway.
+   */
+  private frameCamera() {
+    const cam = this.cameras.main;
+    const mapW = this.map.width * T;
+    const mapH = this.map.height * T;
+    if (mapW <= cam.width / cam.zoom && mapH <= cam.height / cam.zoom) {
+      cam.stopFollow();
+      cam.removeBounds();
+      cam.centerOn(mapW / 2, mapH / 2);
+    } else {
+      cam.setBounds(0, 0, mapW, mapH);
+      cam.startFollow(this.player.sprite, true, 0.12, 0.12);
+    }
   }
 
   private paintTiles() {
@@ -433,13 +458,19 @@ export class WorldScene extends Phaser.Scene {
     }
 
     // A door under your feet or in front of you.
+    //
+    // Both layers have to be consulted. A village door is an OBJECT; a room's way
+    // out is painted on the GROUND. This used to read `objects[y][x] ?? ground[y][x]`
+    // — and an object cell always exists, even where it is empty, so the ground was
+    // never reached and no building could be left once entered.
     for (const t of [{ x, y }, { x: this.player.tx, y: this.player.ty }]) {
-      const cell = this.map.objects[t.y]?.[t.x] ?? this.map.ground[t.y]?.[t.x];
-      if (!cell) continue;
-      if (cell.exit) { this.leaveInterior(); return; }
-      if (cell.door && this.place === 'village') {
-        const to = DOORS[`${t.x},${t.y}`];
-        if (to) { this.enterInterior(to, t); return; }
+      for (const cell of [this.map.objects[t.y]?.[t.x], this.map.ground[t.y]?.[t.x]]) {
+        if (!cell) continue;
+        if (cell.exit) { this.leaveInterior(); return; }
+        if (cell.door && this.place === 'village') {
+          const to = DOORS[`${t.x},${t.y}`];
+          if (to) { this.enterInterior(to, t); return; }
+        }
       }
     }
   }
@@ -450,7 +481,6 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.fadeOut(160, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.loadPlace(id, room.spawn.x, room.spawn.y);
-      this.cameras.main.startFollow(this.player.sprite, true, 0.12, 0.12);
       this.cameras.main.fadeIn(160, 0, 0, 0);
     });
   }
@@ -460,7 +490,6 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.fadeOut(160, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.loadPlace('village', back.x, back.y);
-      this.cameras.main.startFollow(this.player.sprite, true, 0.12, 0.12);
       this.cameras.main.fadeIn(160, 0, 0, 0);
     });
   }

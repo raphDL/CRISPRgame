@@ -4,9 +4,15 @@
  * Small hand-laid rooms in the same character art as the village. Stepping on the
  * exit tile puts you back outside at the door you came in by.
  *
- * Rooms are deliberately 18 x 13 — wide enough to hold furniture along three walls
- * and still fit on screen at x3 without scrolling, which means an interior reads as
- * one room rather than as a corridor you have to explore.
+ * Rooms are 13 x 10, which leaves eleven by seven tiles of floor.
+ *
+ * They were 18 x 13 and that was too big: a cottage with a hundred and sixty tiles of
+ * floor in it cannot be furnished out of this tileset without looking like a barn,
+ * and the player spent the whole visit walking across emptiness. Smaller is also
+ * truer — a fisherman's cottage in 1895 was one room you could cross in four steps.
+ *
+ * The shape is fixed for every building. A room that needs to be bigger should be two
+ * rooms.
  */
 
 export interface Interior {
@@ -17,8 +23,8 @@ export interface Interior {
   spawn: { x: number; y: number };
 }
 
-const W = 18;
-const H = 13;
+const W = 13;
+const H = 10;
 
 /**
  * Floor, walls, and a doorway in the bottom wall.
@@ -38,7 +44,7 @@ function shell(doorX: number): string[] {
   return rows;
 }
 
-function room(id: string, name: string, objects: string[], doorX = 9): Interior {
+function room(id: string, name: string, objects: string[], doorX = 6): Interior {
   const ground = shell(doorX);
   const padded = [...objects];
   while (padded.length < H) padded.push(' '.repeat(W));
@@ -56,92 +62,80 @@ const _ = ' '.repeat(W);
 export const INTERIORS: Record<string, Interior> = {
   lodging: room('lodging', 'Your lodging', [
     _,
-    '  n     n      n  ',
-    ' BE  S  T  S   dX ',
-    ' X      c      S  ',
-    '                  ',
-    '        R         ',
-    '                  ',
-    '                  ',
-    ' h              h ',
-    ' T                ',
-    ' c              X ',
-    '                  ',
+    '  n   n   n  ',
+    ' BE  T   dX  ',
+    ' X   c    S  ',
+    _,
+    '     R       ',
+    ' h        h  ',
+    ' T        X  ',
+    ' c           ',
+    _,
   ]),
 
   tavern: room('tavern', 'The tavern', [
     _,
-    '  n    n     n    ',
-    ' BE S     S   SS  ',
-    ' BB               ',
-    ' Tc           Tc  ',
-    ' hh           hh  ',
-    '                  ',
-    '        R         ',
-    ' Tc           Tc  ',
-    ' hh           hh  ',
-    '                  ',
-    ' X              X ',
+    '  n  n   n   ',
+    ' BE S   S S  ',
+    ' B           ',
+    ' Tc      Tc  ',
+    ' hh      hh  ',
+    '     R       ',
+    ' Tc      Tc  ',
+    ' hh      hh  ',
+    _,
   ]),
 
   church: room('church', 'The church', [
     _,
-    '     n      n     ',
-    '      A   A       ',
-    '  c     R    c    ',
-    '                  ',
-    ' hhh  h    h  hhh ',
-    '                  ',
-    ' hhh  h    h  hhh ',
-    '                  ',
-    ' hhh  h    h  hhh ',
-    '                  ',
-    '                  ',
-  ], 8),
+    '   n     n   ',
+    '    A A      ',
+    ' c    R    c ',
+    _,
+    ' hh  h h  hh ',
+    _,
+    ' hh  h h  hh ',
+    _,
+    _,
+  ]),
 
   smithy: room('smithy', 'The smithy', [
     _,
-    '  n          n    ',
-    ' XE   T      SS   ',
-    ' X    c       S   ',
-    '                  ',
-    ' B                ',
-    ' B             BB ',
-    '                  ',
-    '                  ',
-    ' Tc            X  ',
-    ' h             X  ',
-    '                  ',
+    '  n     n    ',
+    ' XE  T   SS  ',
+    ' X   c    S  ',
+    _,
+    ' B        BB ',
+    _,
+    ' Tc       X  ',
+    ' h        X  ',
+    _,
   ]),
 
   cottage: room('cottage', 'A cottage', [
     _,
-    '   n       n      ',
-    ' BE   Tc     dX   ',
-    ' X            S   ',
-    '                  ',
-    '        R         ',
-    '                  ',
-    '                  ',
-    ' h              h ',
-    '                  ',
-    ' X             B  ',
-    '                  ',
+    '   n    n    ',
+    ' BE Tc  dX   ',
+    ' X       S   ',
+    _,
+    '     R       ',
+    ' h        h  ',
+    _,
+    ' X        B  ',
+    _,
   ]),
 
   midwifeHouse: room('midwifeHouse', "Mother Bruun's house", [
     _,
-    '  n     n      n  ',
-    ' BE  S     S   dX ',
-    ' X   S     S   S  ',
-    ' Tc               ',
-    ' h      R         ',
-    '                  ',
-    '                  ',
-    '               Tc ',
-    '               h  ',
-    ' X  B             ',
-    '                  ',
+    '  n   n   n  ',
+    ' BE S   S dX ',
+    ' X  S   S  S ',
+    ' Tc          ',
+    ' h   R       ',
+    _,
+    '        Tc   ',
+    ' X  B   h    ',
+    _,
   ]),
 };
 

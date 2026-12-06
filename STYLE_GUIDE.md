@@ -41,7 +41,7 @@ If a new element is unsure which family it belongs to, it belongs to the village
 | actor columns | 0–3 walk cycle, 4–5 idle pair |
 | portrait | **48 × 48** px, one row, one frame per speaker |
 | village map | 32 × 32 tiles |
-| interior | 18 × 13 tiles |
+| interior | 13 × 10 tiles — eleven by seven of floor |
 | zoom | integer only — 2×, 3×, 4×… never fractional |
 
 A character is a head and a half taller than a tile. That is what makes a villager read
@@ -165,6 +165,16 @@ because they are easy to repeat.
 6. **Form before texture.** Get the tile's overall light-to-dark right first; add grain
    afterwards and sparingly. Every failure above was texture applied to a shape that
    had no form.
+7. **A straight-sided object with bands on it is a crate.** The barrel was one until
+   it got its bulge: narrow at the rim and the foot, widest at the belly, with an
+   elliptical rim you look down into.
+8. **A bed is recognised by its pillow.** It was a brown rectangle with a paler
+   rectangle inside it, and read as a crate too. What it needed was linen — a pale
+   horizontal lozenge and a turned-down sheet, which is the only soft thing in the
+   room. The frame is just there to stand the linen on.
+9. **A room can be too big.** At 18 × 13 an interior could not be furnished out of
+   this tileset without looking like a barn. 13 × 10 is a room you cross in four
+   steps, which is also what a fisherman's cottage in 1895 was.
 
 ---
 

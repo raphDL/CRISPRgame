@@ -123,7 +123,7 @@ public/assets/    generated PNGs. Ordinary images: open them, paint over them,
 src/content/      DATA ONLY. No logic, no imports from src/game.
   palette.ts        every colour in the game
   village.ts        the 32×32 map as character art, plus doors and spawns
-  interiors.ts      one small map per building
+  interiors.ts      one 13×10 room per building
   npcs.ts           who is in the village and what they say
   investigation.ts  the case: samples, findings, hashed answers, outbound tools
   tile-index.ts     GENERATED. Do not edit.

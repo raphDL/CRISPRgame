@@ -52,6 +52,9 @@ const C = {
   brick: '#7A4F3E', brickDark: '#55362A', brickJoint: '#8E7A68',
   iron: '#4A4A4C', ironLit: '#6E6E70', rust: '#73472F',
   rope: '#8A7550', cloth: '#9A5A4A',
+  oak: '#7E5F3C', oakDark: '#5A4229', oakLit: '#9A7A50',
+  linen: '#C3B8A0', linenDark: '#9C9079', linenLit: '#DCD3BC',
+  wool: '#7A4F4A', woolDark: '#573733',
   shadow: '#1C1710', smoke: '#8E8A80', ash: '#6E6A62',
 };
 
@@ -635,16 +638,53 @@ function flowers(frame) {
 
 /* ───────────────────────── props ───────────────────────── */
 
+/**
+ * A barrel.
+ *
+ * The previous one was a straight-sided box with three bands across it, which is a
+ * crate with hoops on. What makes a barrel a barrel is the BULGE: narrow at the top
+ * and the foot, widest at the belly, with an elliptical rim you are looking down
+ * into. Two pixels of taper at each end is enough to carry it at this size.
+ */
 function barrel() {
   const c = new Canvas(T, T);
   c.rect(3, 15, 11, 1, C.shadow + '66');
-  c.rect(4, 3, 9, 12, C.timber);
-  c.vline(4, 4, 11, C.timberLit);
-  c.vline(12, 4, 11, C.timberDark);
-  for (let x = 5; x < 12; x += 2) c.vline(x, 4, 11, mix(C.timber, C.timberLit, 0.35));
-  for (const y of [5, 9, 13]) c.hline(4, y, 9, mix(C.iron, C.ironLit, 0.5));
-  c.rect(4, 3, 9, 2, C.timberLit);
-  c.hline(4, 3, 9, mix(C.timberLit, '#ffffff', 0.25));
+
+  // the silhouette, row by row: half-width as a function of height
+  const top = 3;
+  const bot = 15;
+  const widthAt = (y) => {
+    const t = (y - top) / (bot - top);          // 0 at the rim, 1 at the foot
+    const bulge = Math.sin(t * Math.PI);        // widest in the middle
+    return 3 + Math.round(bulge * 1.8);
+  };
+  for (let y = top; y < bot; y += 1) {
+    const hw = widthAt(y);
+    c.rect(8 - hw, y, hw * 2, 1, C.oak);
+    c.px(8 - hw, y, mix(C.oak, C.oakLit, 0.8));
+    c.px(8 + hw - 1, y, C.oakDark);
+    c.px(8 + hw - 2, y, mix(C.oak, C.oakDark, 0.5));
+  }
+  // staves: vertical, and they follow the taper, so they bow outward slightly
+  for (const dx of [-3, -1, 1, 3]) {
+    for (let y = top + 1; y < bot - 1; y += 1) {
+      const hw = widthAt(y);
+      const x = 8 + Math.round((dx / 4) * (hw - 0.5));
+      c.px(x, y, mix(C.oak, dx < 0 ? C.oakLit : C.oakDark, 0.3));
+    }
+  }
+  // two iron hoops, and they are wider than the wood they sit on
+  for (const y of [top + 3, bot - 4]) {
+    const hw = widthAt(y);
+    c.rect(8 - hw, y, hw * 2, 1, C.iron);
+    c.rect(8 - hw, y + 1, hw * 2, 1, mix(C.iron, '#000000', 0.35));
+    c.px(8 - hw, y, C.ironLit);
+  }
+  // the rim, seen from above: a flattened ellipse with the lid inside it
+  const rhw = widthAt(top);
+  c.rect(8 - rhw, top - 1, rhw * 2, 3, C.oakLit);
+  c.rect(8 - rhw + 1, top, rhw * 2 - 2, 1, mix(C.oak, C.oakDark, 0.45));
+  c.hline(8 - rhw, top - 1, rhw * 2, mix(C.oakLit, '#ffffff', 0.3));
   return c;
 }
 
@@ -945,15 +985,62 @@ function hearth() {
   return c;
 }
 
+/**
+ * A bed.
+ *
+ * The old one was a dark brown rectangle with a paler rectangle inside it and read
+ * as a crate. What it was missing was linen: at sixteen pixels a bed is recognised
+ * by the PILLOW — the one pale, soft, horizontal thing in the room — and by the
+ * turned-down sheet below it. The frame is only there to stand the linen on.
+ */
 function bed() {
   const c = new Canvas(T, T);
   c.rect(1, 15, 14, 1, C.shadow + '55');
-  c.rect(1, 2, 14, 13, C.timber);
-  c.hline(1, 2, 14, C.timberLit);
-  c.rect(2, 4, 12, 10, mix(C.cloth, C.plaster, 0.45));
-  c.hline(2, 4, 12, C.plasterLit);
-  c.rect(3, 4, 10, 3, C.plasterLit);
-  c.hline(2, 13, 12, C.timberDark);
+
+  // Headboard, at the far end, with the posts standing proud of it. Kept to three
+  // rows and in the lighter furniture oak rather than the near-black structural
+  // timber: a tall dark bar across the top of the tile is the single thing that
+  // made the old version read as a crate.
+  c.rect(2, 0, 12, 3, C.oak);
+  c.hline(2, 0, 12, C.oakLit);
+  c.hline(2, 2, 12, C.oakDark);
+  c.rect(2, 0, 2, 4, C.oak);
+  c.rect(12, 0, 2, 4, C.oak);
+  c.vline(2, 0, 4, C.oakLit);
+  c.vline(13, 0, 4, C.oakDark);
+  for (let x = 5; x < 12; x += 3) c.vline(x, 1, 1, C.oakDark);  // turned spindles
+
+  // the mattress, standing on the frame
+  c.rect(2, 3, 12, 12, C.linen);
+  c.vline(2, 3, 12, C.linenLit);
+  c.vline(13, 3, 12, C.linenDark);
+
+  // The pillow: pale, soft, wider than it is tall, and dented. At this size it is
+  // the whole recognition — nothing else in the room is a pale horizontal lozenge.
+  c.rect(3, 3, 10, 3, C.linenLit);
+  c.hline(3, 3, 10, mix(C.linenLit, '#ffffff', 0.45));
+  c.px(3, 5, C.linen);
+  c.px(12, 5, C.linen);
+  c.hline(4, 6, 8, C.linenDark);
+  c.px(5, 5, mix(C.linen, C.linenDark, 0.5));
+  c.px(10, 4, mix(C.linen, C.linenDark, 0.35));
+
+  // the sheet, turned down over the top of the blanket: the brightest line here
+  c.rect(2, 7, 12, 2, C.linenLit);
+  c.hline(2, 7, 12, mix(C.linenLit, '#ffffff', 0.35));
+  c.hline(2, 8, 12, C.linenDark);
+
+  // the blanket, in the one woven colour in the room
+  c.rect(2, 9, 12, 6, C.wool);
+  c.hline(2, 9, 12, mix(C.wool, '#ffffff', 0.22));
+  for (let x = 3; x < 14; x += 3) c.vline(x, 10, 5, mix(C.wool, C.woolDark, 0.4));
+  for (let y = 11; y < 15; y += 2) c.hline(2, y, 12, mix(C.wool, C.woolDark, 0.22));
+  c.hline(2, 14, 12, C.woolDark);
+
+  // the foot of the frame
+  c.hline(2, 15, 12, C.timberDark);
+  c.px(2, 14, C.timber);
+  c.px(13, 14, C.timber);
   return c;
 }
 
