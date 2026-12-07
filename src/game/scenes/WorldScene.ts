@@ -14,7 +14,7 @@
 import Phaser from 'phaser';
 import { TILE, TILE_SIZE } from '../../content/tile-index';
 import { HARBOUR as HTILE } from '../../content/harbour-index';
-import { HARBOUR } from '../../content/harbour';
+import { PLACES, type ComposedPlace, type Placement } from '../../content/places';
 import { buildTerrain, type TerrainGrid } from '../systems/terrain';
 import { prop as propAsset } from '../../content/assets';
 import { parseMap, type ParsedMap, type LegendEntry } from '../systems/maps';
@@ -138,13 +138,12 @@ export class WorldScene extends Phaser.Scene {
 
     this.weather = new Weather(this);
     /*
-     * The harbour prototype is opened with ?place=harbour rather than from inside
-     * the game. It is a visual benchmark, not a location in the investigation, and
-     * putting a door to it in the village would make it part of the story.
+     * The composed places are opened with ?place=<id> rather than from inside the
+     * game. They are visual benchmarks, not locations in the investigation, and
+     * putting a door to one in the village would make it part of the story.
      */
     const want = new URLSearchParams(window.location.search).get('place');
-    if (want === 'harbour') this.loadPlace('harbour', HARBOUR.spawn.x, HARBOUR.spawn.y);
-    else this.loadPlace('village', SPAWN.x, SPAWN.y);
+    this.visitOrVillage(want);
 
     this.keys = this.input.keyboard!.addKeys(
       'W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SPACE,ESC',
@@ -181,9 +180,16 @@ export class WorldScene extends Phaser.Scene {
 
   /** Open a place by name. Used by ?place=, and by the screenshot harness. */
   visit(id: string) {
-    const spawn = id === 'harbour' ? HARBOUR.spawn : SPAWN;
+    const spawn = PLACES[id]?.spawn ?? SPAWN;
     this.loadPlace(id, spawn.x, spawn.y);
     this.setView(this.view);
+  }
+
+  /** `?place=` on the way in: an unknown or absent name is the village. */
+  private visitOrVillage(id: string | null) {
+    const place = id ? PLACES[id] : undefined;
+    if (place) this.loadPlace(place.id, place.spawn.x, place.spawn.y);
+    else this.loadPlace('village', SPAWN.x, SPAWN.y);
   }
 
   /** Put the player somewhere, for tests and for arriving through a door. */
@@ -279,25 +285,29 @@ export class WorldScene extends Phaser.Scene {
     this.npcs = [];
 
     /*
-     * The harbour is the prototype for the new art direction, and it is loaded by a
-     * branch of its own rather than by being forced into the village's map format.
-     * It is built from MATERIALS, not tiles (see systems/terrain.ts), it draws from
-     * a 32 px tileset, and its scenery is whole pictures rather than cells. None of
-     * that is true of the village, and pretending otherwise would mean one format
-     * doing two jobs badly.
+     * A COMPOSED place — the harbour prototype, the quay — is loaded by a branch
+     * of its own rather than being forced into the village's map format. It is
+     * built from MATERIALS, not tiles (see systems/terrain.ts), it carries its
+     * own tile size, and its scenery is whole pictures rather than cells. None
+     * of that is true of the village, and pretending otherwise would mean one
+     * format doing two jobs badly.
+     *
+     * Which places exist is data: src/content/places.ts. Adding one does not
+     * touch this file.
      */
-    if (id === 'harbour') {
-      this.T = HARBOUR.tileSize;
-      this.tileset = HARBOUR.tileset;
-      this.actorSheet = HARBOUR.actor;
+    const composed = PLACES[id];
+    if (composed) {
+      this.T = composed.tileSize;
+      this.tileset = composed.tileset;
+      this.actorSheet = composed.actor;
       this.inside = false;
-      this.loadHarbour();
+      this.loadComposed(composed);
       this.spawnPlayer(tx, ty);
       this.frameCamera();
       this.weather.setWorld(this.map.width * this.T, this.map.height * this.T);
       this.weather.setEnabled(true);
       audio.setBed('outside');
-      bus.emit('place', HARBOUR.name);
+      bus.emit('place', composed.name);
       return;
     }
 
@@ -416,15 +426,17 @@ export class WorldScene extends Phaser.Scene {
    * each cell: a fringe belongs to the material spilling IN, so it must land on top
    * of a neighbour that may not have been drawn yet.
    */
-  private loadHarbour() {
+  private loadComposed(scene: ComposedPlace) {
     const tile = (n: string) => {
-      const i = (HTILE as Record<string, number>)[n];
-      if (i === undefined) throw new Error(`unknown harbour tile "${n}" — run \`npm run assets\``);
+      const i = (scene.tileIndex ?? {})[n];
+      if (i === undefined) {
+        throw new Error(`unknown tile "${n}" in ${scene.id} — run \`npm run assets\``);
+      }
       return i;
     };
     const grid: TerrainGrid = buildTerrain(
-      HARBOUR.terrain,
-      HARBOUR.materials as Record<string, Parameters<typeof buildTerrain>[1][string]>,
+      scene.terrain,
+      scene.materials as Record<string, Parameters<typeof buildTerrain>[1][string]>,
       tile,
     );
 
@@ -463,7 +475,7 @@ export class WorldScene extends Phaser.Scene {
       }
     }
 
-    this.paintProps();
+    this.paintProps(scene.props);
   }
 
   /**
@@ -475,13 +487,14 @@ export class WorldScene extends Phaser.Scene {
    * from the manifest rather than from the map, which is what lets the same house
    * be moved one tile left by editing one number.
    */
-  private paintProps() {
-    for (const place of HARBOUR.props) {
+  private paintProps(props: readonly Placement[]) {
+    for (const place of props) {
       const a = propAsset(place.key);
       const px = place.x * this.T + this.T / 2;
       const py = place.y * this.T + this.T;
       const img = this.add.image(px, py, a.key, place.frame ?? 0)
         .setOrigin(a.origin.x, a.origin.y);
+      if (a.scale && a.scale !== 1) img.setScale(a.scale);
       if (place.flip) img.setFlipX(true);
       if (a.ground) {
         // Walked on, not past: a pier belongs under the player at every row.

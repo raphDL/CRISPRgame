@@ -490,3 +490,68 @@ Taken from how the prototype's composition failed, not from how its sprites did:
     place you can walk around.
 27. **Texture everywhere is texture nowhere.** Minimal ground texture is a rule, not
     a preference.
+
+---
+
+## 13. The quay, built on the supplied artwork (7 December 2026)
+
+`?place=quay`. Screenshot: [`docs/shots/quay.png`](docs/shots/quay.png). The
+rejected prototype is still at `?place=harbour` beside it.
+
+The instructor supplied three sheets, confirmed they are their own work, and
+approved the pack. Everything in the quay is cut out of two of them. **No
+artwork was generated for this scene.**
+
+### The grid is 64 px, and that is the whole decision
+
+The sheets are continuous-tone illustrations *of* pixel art: about 100 000
+colours, no pixel grid, soft antialiased edges (see
+[`docs/references/README.md`](docs/references/README.md) for the measurements).
+Art like that has exactly one failure mode, and it is resampling — scale it and
+the softness that was a stylistic choice becomes mush.
+
+So the quay places it at roughly 1:1. Objects measure 1 to 8 tiles across at 64,
+which is the size they were drawn. The village is still 16 px and is untouched;
+tile size has been per-place since the prototype, so this cost nothing.
+
+The one exception is the ground, and it is deliberate. The terrain tiles are
+~123 px on an irregular pitch, which no grid accommodates, so they are
+area-averaged down to 64. Terrain is texture, not silhouette: a box-filter
+downscale of a texture loses nothing the eye notices, and the same filter
+applied to a boat would eat its rigging. That is why the boats are not
+downscaled. The reasoning is written out at the top of `tools/slice-terrain.mjs`.
+
+### Three things had to be corrected, and none of them is repainting
+
+28. **Cut the tile out from inside its own border.** Every tile on the sheet is
+    drawn as a *card*, with a dark scalloped contour. Laid next to itself that
+    contour draws a grid over the whole scene — the prototype's exact failure.
+    `INSET` crops past it.
+29. **Make the tile wrap.** These tiles were drawn to be looked at, not to
+    repeat, so a tile's left edge had nothing to do with its right and the open
+    water showed a hard line every 64 px. `wrap()` scales to 64 + 12 and folds
+    the surplus band back over the opposite edge with a cross-fade, so a tile's
+    edge is literally continuous with its own. The middle 40 px is untouched.
+30. **Correct the scale where the sheet disagrees with itself.** It draws a house
+    at three and a half times a person, which is right, and then draws a fish
+    crate taller than the person lifting it. `scale` in the manifest draws the
+    small clutter at 0.45 and the stalls and racks at 0.62. **Downscale only** —
+    an upscale would have to invent pixels. This is the only legitimate use of
+    that field.
+
+### What the scene still does not have
+
+Say these out loud rather than letting them pass as style:
+
+- **No terrain fringes.** The pack has single transition tiles, not the
+  sixteen-mask sets `systems/terrain.ts` draws fringes from, so every material
+  boundary is a hard stair-step. The shoreline is softened by hand with a row of
+  the foam tile; everything else is a step. This is the most visible remaining
+  defect.
+- **The cobbled yard reads as a wall** where it meets the house fronts. The
+  ground is pure top-down and the buildings are front elevation; the reference
+  gets away with it because its ground is almost featureless at the walls, and
+  cobble is not.
+- **The sea does not move.** The pack's three water tiles are variants, not an
+  animation cycle.
+- **Nothing happens here.** No villager, no sample, no door. It is a benchmark.

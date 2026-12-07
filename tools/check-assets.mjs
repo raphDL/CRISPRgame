@@ -144,7 +144,16 @@ try {
   const { REQUIRED, QUAY_PLAN } = await importTs('src/content/quay.ts');
   if (REQUIRED) {
     const have = new Set(ALL_ASSETS.map((a) => a.key));
-    const missing = REQUIRED.filter((r) => !have.has(r.key));
+    /* A requirement is met when artwork has been declared AGAINST it — the keys
+     * in `supplied` — not when something happens to share its name. A pack names
+     * its own sprites, so the two never match by accident. */
+    const missing = REQUIRED.filter((r) => !r.supplied?.length);
+    const broken = REQUIRED.flatMap((r) => (r.supplied ?? [])
+      .filter((k) => !have.has(k)).map((k) => `${r.key} -> ${k}`));
+    for (const b of broken) {
+      err(`the quay's shopping list points at an asset that is not in the `
+        + `manifest: ${b}.`);
+    }
     if (missing.length) {
       warn(`the planned quay scene (${QUAY_PLAN?.name ?? 'quay'}) still needs `
         + `${missing.length} of ${REQUIRED.length} pieces:`);

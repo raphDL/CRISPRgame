@@ -1,9 +1,9 @@
 /*
- * THE QUAY — planned, not yet built.
+ * THE QUAY — the specification, and what now satisfies it.
  *
- * This file is the specification for the harbour scene that will replace the
- * procedural prototype once third-party artwork is supplied. It contains NO
- * artwork and loads nothing. It exists so that:
+ * This file is the specification for the harbour scene that replaces the
+ * procedural prototype. It contains NO artwork and loads nothing. It exists so
+ * that:
  *
  *   1. there is an exact shopping list to check a candidate pack against, before
  *      anybody pays for one — `npm run assets:check` prints what is still missing;
@@ -14,6 +14,10 @@
  *
  * The prototype at `?place=harbour` stays exactly as it is, for comparison. See
  * STYLE_GUIDE §12 for why its art direction was rejected.
+ *
+ * As of 7 December 2026 the instructor has supplied the artwork, and each
+ * requirement below records the manifest keys that satisfy it. All seventeen are
+ * now met; `npm run assets:check` fails if one of those keys stops existing.
  */
 
 /* ───────────────────── what the pack has to contain ───────────────────── */
@@ -22,50 +26,58 @@ export interface Requirement {
   /** The manifest key this will become. */
   key: string;
   what: string;
-  /** Roughly how big, in 32 px tiles, so a candidate pack can be measured. */
+  /** Roughly how big, in 64 px tiles, so a candidate pack can be measured. */
   tiles: string;
   /** How many distinct variants the scene wants. */
   variants: number;
+  /**
+   * The manifest keys that now satisfy this, if any. Empty or absent means the
+   * requirement is still outstanding, and `npm run assets:check` says so.
+   */
+  supplied?: string[];
 }
 
 /**
  * The minimum set. A pack that cannot cover this list cannot build the scene
  * below, however good it looks on its store page.
  *
- * Sizes are in TILES at 32 px. They are what the composition needs, not what the
+ * Sizes are in TILES at 64 px. They are what the composition needs, not what the
  * pack must match exactly — a building that is 4 x 5 instead of 3 x 4 is fine and
  * the composition absorbs it. A pack with no boats is not fine.
  */
 export const REQUIRED: Requirement[] = [
   /* terrain — the part that must be a coherent set, not loose sprites */
-  { key: 'quay-terrain', what: 'tileset: water, sand, grass, cobble, and the transition pieces between them', tiles: '32x32 grid', variants: 1 },
+  { key: 'quay-terrain', what: 'tileset: water, sand, grass, cobble, and the transition pieces between them', tiles: '64x64 grid', variants: 1, supplied: ['quay-tiles'] },
 
   /* the water's edge */
-  { key: 'quay-dock-straight', what: 'wooden dock decking, straight run', tiles: '1x1 or 2x2', variants: 2 },
-  { key: 'quay-dock-corner', what: 'dock corner and T-junction, so docks can interconnect', tiles: '1x1', variants: 2 },
-  { key: 'quay-dock-end', what: 'dock end with piles and plank ends', tiles: '1x1', variants: 1 },
-  { key: 'quay-rowboat', what: 'wooden rowing boat, moored, seen from the same angle as everything else', tiles: '2x1', variants: 2 },
+  { key: 'quay-dock-straight', what: 'wooden dock decking, straight run', tiles: '1x1 or 2x2', variants: 2, supplied: ['q-dock-run-h', 'q-dock-run-v'] },
+  { key: 'quay-dock-corner', what: 'dock corner and T-junction, so docks can interconnect', tiles: '1x1', variants: 2, supplied: ['q-dock-corner', 'q-dock-tee', 'q-dock-cross', 'q-dock-curve'] },
+  { key: 'quay-dock-end', what: 'dock end with piles and plank ends', tiles: '1x1', variants: 1, supplied: ['q-dock-end', 'q-dock-ramp', 'q-dock-steps'] },
+  { key: 'quay-rowboat', what: 'wooden rowing boat, moored, seen from the same angle as everything else', tiles: '2x1', variants: 2, supplied: ['q-boat-row-oars', 'q-boat-row-green', 'q-boat-fishing', 'q-boat-sail'] },
 
   /* buildings — the reference\'s strongest feature */
-  { key: 'quay-house-a', what: 'waterfront building: gable end to the water, plank walls, shuttered windows', tiles: '4x5', variants: 1 },
-  { key: 'quay-house-b', what: 'second building, visibly different roof and footprint', tiles: '5x4', variants: 1 },
-  { key: 'quay-house-c', what: 'third, smaller: a shed, net loft or boathouse', tiles: '3x3', variants: 1 },
+  { key: 'quay-house-a', what: 'waterfront building: gable end to the water, plank walls, shuttered windows', tiles: '4x5', variants: 1, supplied: ['q-house-gabled'] },
+  { key: 'quay-house-b', what: 'second building, visibly different roof and footprint', tiles: '5x4', variants: 1, supplied: ['q-house-timbered'] },
+  { key: 'quay-house-c', what: 'third, smaller: a shed, net loft or boathouse', tiles: '3x3', variants: 1, supplied: ['q-house-tiled'] },
 
   /* the working harbour */
-  { key: 'quay-market', what: 'fish market stall or counter with the catch laid out', tiles: '3x2', variants: 1 },
-  { key: 'quay-netrack', what: 'nets hung to dry on a frame', tiles: '2x2', variants: 1 },
-  { key: 'quay-fishrack', what: 'fish hung on a drying rack', tiles: '2x2', variants: 1 },
-  { key: 'quay-clutter', what: 'PRE-GROUPED clusters: crates with barrels with sacks, as single sprites', tiles: '1x1 to 2x2', variants: 6 },
-  { key: 'quay-crates', what: 'single crates, barrels, fish boxes', tiles: '1x1', variants: 8 },
+  { key: 'quay-market', what: 'fish market stall or counter with the catch laid out', tiles: '3x2', variants: 1, supplied: ['q-stall-blue', 'q-stall-red'] },
+  { key: 'quay-netrack', what: 'nets hung to dry on a frame', tiles: '2x2', variants: 1, supplied: ['q-net-floats', 'q-net-hung'] },
+  { key: 'quay-fishrack', what: 'fish hung on a drying rack', tiles: '2x2', variants: 1, supplied: ['q-rack-fish', 'q-rack-fillets'] },
+  { key: 'quay-clutter', what: 'PRE-GROUPED clusters: crates with barrels with sacks, as single sprites', tiles: '1x1 to 2x2', variants: 6, supplied: ['q-rope-coil', 'q-rope-loops', 'q-rope-ring', 'q-basket', 'q-pot-wide', 'q-pot-tall'] },
+  { key: 'quay-crates', what: 'single crates, barrels, fish boxes', tiles: '1x1', variants: 8, supplied: ['q-crate-open', 'q-crate-closed', 'q-crate-fish-silver', 'q-crate-fish-red', 'q-crate-fish-grey', 'q-barrel-large', 'q-barrel-medium', 'q-barrel-small'] },
 
   /* the frame */
-  { key: 'quay-tree', what: 'trees with hand-drawn canopies — layered leaf masses, not shaded spheres', tiles: '3x4', variants: 3 },
-  { key: 'quay-bush', what: 'bushes and undergrowth for the boundaries', tiles: '1x1 to 2x1', variants: 4 },
-  { key: 'quay-rocks', what: 'shoreline boulders', tiles: '2x1', variants: 2 },
+  { key: 'quay-tree', what: 'trees with hand-drawn canopies — layered leaf masses, not shaded spheres', tiles: '3x4', variants: 3, supplied: ['q-tree-oak', 'q-tree-blossom', 'q-tree-birch'] },
+  { key: 'quay-bush', what: 'bushes and undergrowth for the boundaries', tiles: '1x1 to 2x1', variants: 4, supplied: ['q-bush', 'q-bush-flowering'] },
+  { key: 'quay-rocks', what: 'shoreline boulders', tiles: '2x1', variants: 2, supplied: ['q-rocks'] },
 
   /* the player */
-  { key: 'quay-actor', what: 'character sheet to the same 4-row, 6-column contract: down, left, right, up; 4 walk, 2 idle', tiles: '1x1.5 per frame', variants: 1 },
+  { key: 'quay-actor', what: 'character sheet to the same 4-row, 6-column contract: down, left, right, up; 4 walk, 2 idle', tiles: '1x1.5 per frame', variants: 1, supplied: ['actor-quay'] },
 ];
+
+/** Requirements with nothing supplied against them yet. */
+export const OUTSTANDING = REQUIRED.filter((r) => !r.supplied?.length);
 
 /* ───────────────────────── the composition ───────────────────────── */
 
@@ -90,9 +102,20 @@ export const REQUIRED: Requirement[] = [
  */
 export const QUAY_PLAN = {
   name: 'Saltvik quay',
-  /** Tiles. Compact and square, entirely visible in overview. */
-  size: { width: 26, height: 20 },
-  tileSize: 32,
+  /*
+   * Tiles. 64 px, not 32: the supplied artwork has no pixel grid in it, so the
+   * only way to keep it looking as it was drawn is to never resample it, and at
+   * 64 px it is placed at roughly 1:1. A house is six or seven tiles wide, a
+   * barrel one. The logical grid is unchanged — the village is still 16 px, and
+   * tile size has been per-place since the prototype.
+   *
+   * 20 x 11 at 64 px is 1280 x 704, which is what fits a 1280-wide window in
+   * overview at zoom 1. The overview camera only zooms in whole numbers — half a
+   * pixel of a 64 px tile is exactly the blur this approach exists to avoid — so
+   * the scene has to fit as drawn rather than being scaled to fit.
+   */
+  size: { width: 20, height: 11 },
+  tileSize: 64,
 
   composition: [
     'Water fills the bottom-left third and the whole left edge, so the quay is a '

@@ -188,3 +188,88 @@ export function rng(seed) {
     return s / 4294967296;
   };
 }
+
+/* ───────────────────────── reading ─────────────────────────
+ *
+ * The generators only ever needed to WRITE images. Importing supplied artwork
+ * needs to read them: to find where each object sits on a sheet, to clean the
+ * matte, and to cut them out.
+ *
+ * Only what the supplied sheets actually are: 8-bit RGBA, non-interlaced. Anything
+ * else throws rather than guessing, because a silently mis-decoded sheet produces
+ * artwork that is subtly wrong in a way nobody traces back to here.
+ */
+
+import { inflateSync } from 'node:zlib';
+
+export function decodePng(buf) {
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
+  let pos = 8;
+  let w = 0;
+  let h = 0;
+  let depth = 0;
+  let colour = 0;
+  let interlace = 0;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === 'IHDR') {
+      w = data.readUInt32BE(0);
+      h = data.readUInt32BE(4);
+      depth = data[8];
+      colour = data[9];
+      interlace = data[12];
+    } else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    pos += 12 + len;
+  }
+  if (depth !== 8) throw new Error(`PNG bit depth ${depth}; only 8 is supported`);
+  if (colour !== 6 && colour !== 2) throw new Error(`PNG colour type ${colour}; only 2 and 6`);
+  if (interlace) throw new Error('interlaced PNG; re-export without Adam7');
+
+  const nch = colour === 6 ? 4 : 3;
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = w * nch;
+  const out = new Uint8Array(w * h * 4);
+  let prev = Buffer.alloc(stride);
+
+  for (let y = 0; y < h; y += 1) {
+    const filter = raw[y * (stride + 1)];
+    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i += 1) {
+      const a = i >= nch ? line[i - nch] : 0;
+      const b = prev[i];
+      const c = i >= nch ? prev[i - nch] : 0;
+      if (filter === 1) line[i] = (line[i] + a) & 255;
+      else if (filter === 2) line[i] = (line[i] + b) & 255;
+      else if (filter === 3) line[i] = (line[i] + ((a + b) >> 1)) & 255;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        line[i] = (line[i] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+      }
+    }
+    for (let x = 0; x < w; x += 1) {
+      const s = x * nch;
+      const d = (y * w + x) * 4;
+      out[d] = line[s];
+      out[d + 1] = line[s + 1];
+      out[d + 2] = line[s + 2];
+      out[d + 3] = nch === 4 ? line[s + 3] : 255;
+    }
+    prev = line;
+  }
+  return { width: w, height: h, data: out };
+}
+
+/** Wrap decoded pixels in a Canvas so the drawing helpers apply to them. */
+export function canvasFromPng(buf) {
+  const { width, height, data } = decodePng(buf);
+  const c = new Canvas(width, height);
+  c.data.set(data);
+  return c;
+}

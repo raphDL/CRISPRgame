@@ -131,7 +131,10 @@ src/content/      DATA ONLY. No logic, no imports from src/game.
   assets.ts         THE ASSET MANIFEST. Every file, its size, frames, origin,
                     collision, depth and animation. `source: 'authored'` means the
                     generators must not write it, --force included.
+  places.ts         the composed places, by id. `?place=<id>` opens one.
   harbour.ts        the 32 px prototype scene: materials, props, composition
+  quay.ts           the quay's specification, shopping list and acceptance tests
+  quay-scene.ts     the 64 px quay: materials by frame number, props, composition
   village.ts        the 32×32 ground and props as character art, plus the spawn
   buildings.ts      one row per building: where it stands, its kit, its windows
   interiors.ts      one 13×10 room per building
@@ -175,6 +178,7 @@ made once.
 | **A tile** | Add a painter to `tools/make-tiles.mjs` and **append** it to `TILES` — never reorder, or every existing map scrambles. Run `npm run assets`. |
 | **A prop** (anything bigger than a tile) | A painter in `tools/make-harbour.mjs`, an entry in `PROPS` in `src/content/assets.ts` giving its size, origin, collision and depth, and one line in a scene's `PLACEMENTS`. Nothing in `src/game/` changes. |
 | **Hand-drawn artwork** | Draw it to the manifest's dimensions, drop it in `public/assets/`, set that entry's `source` to `'authored'`. The generators will not touch it, `--force` included. |
+| **A composed place** | A file in `src/content/` with its terrain, materials and props, and one line in `PLACES` in `src/content/places.ts`. Nothing in `src/game/` changes. See `quay-scene.ts`. |
 | **A third-party pack** | `public/assets/third-party/<id>/` with its licence file beside it, a `PACKS` entry, assets with `source: 'third-party'` and `pack: '<id>'`, then `npm run assets:check`. The instructor sets `approved`. See that folder's README. |
 | **A terrain material** | An entry in the scene's `MATERIALS` with a priority, plus `<name>Edge0..15` and `<name>Corner0..3` fringe tiles in the tileset. See STYLE_GUIDE §10. |
 | **An investigation** | A new file shaped like `src/content/investigation.ts`. Compute hashes with `node -e "console.log(require('crypto').createHash('sha256').update('ANSWER').digest('hex'))"`. |

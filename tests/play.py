@@ -243,6 +243,50 @@ try:
                  for (const o of g) if (o.depth===1) n++;
                  return n;""")>40)
     check("no console errors in the harbour", not b.errors, b.errors[:2])
+
+    # ── the quay: the scene built on the instructor's artwork ──
+
+    b.errors.clear()
+    b.goto("http://localhost:5173/?place=quay", settle=3.5)
+    check("the quay loads with no console errors", not b.errors, b.errors[:3])
+    check("it draws at 64 pixels to the tile", b.js("return __w.T;")==64)
+    check("the grid is the one the plan specifies",
+          b.js("return [__w.map.width, __w.map.height];")==[20,11])
+    check("every piece of third-party art it names actually loaded",
+          b.js("""return __w.propSprites.every(s =>
+                   s.texture && s.texture.key !== '__MISSING' && s.texture.key !== '__DEFAULT');"""))
+    b.js("__w.setView('overview');", settle=0.6)
+    check("the whole quay is on screen in overview",
+          b.js("""const c=__w.cameras.main;
+                 return __w.map.width*__w.T*c.zoom <= c.width+1
+                     && __w.map.height*__w.T*c.zoom <= c.height+1;"""),
+          b.js("""const c=__w.cameras.main;
+                 return [__w.map.width*__w.T*c.zoom, c.width,
+                         __w.map.height*__w.T*c.zoom, c.height];"""))
+    b.js("__w.setView('explore');", settle=0.6)
+    check("the dock is walkable along its whole run",
+          b.js("""let n=0; for (let x=4;x<=11;x++) if (__w.map.passable[9][x]) n++;
+                 return n;""")==8)
+    check("and the open water beside it is not",
+          b.js("return __w.map.passable[9][2] || __w.map.passable[10][9];") is False)
+    check("the three buildings block the ground they stand on",
+          b.js("""return !__w.map.passable[4][8] && !__w.map.passable[4][15]
+                      && !__w.map.passable[9][16];"""))
+    check("the yard is walkable, so the scene can be crossed",
+          b.js("""let n=0; for (let x=7;x<=18;x++) if (__w.map.passable[5][x]) n++;
+                 return n;""")>=10)
+    check("the spawn is somewhere you can stand",
+          b.js("return __w.map.passable[__w.player.ty][__w.player.tx];") is True)
+    check("the terrain is varied rather than one repeated tile",
+          b.js("""const s=new Set();
+                 for (const r of __w.map.ground) for (const c of r) s.add(c.index);
+                 return s.size;""")>=6)
+    check("the village is still 16 pixels to the tile",
+          b.js("__w.visit('village'); return __w.T;")==16)
+    check("and the rejected prototype is still there to compare against",
+          b.js("__w.visit('harbour'); return __w.T;")==32)
+    b.js("__w.visit('quay');", settle=1.0)
+    check("no console errors in the quay", not b.errors, b.errors[:2])
 finally:
     print(f"\n{ok} passed, {fail} failed")
     b.close()

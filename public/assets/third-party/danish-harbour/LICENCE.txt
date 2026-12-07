@@ -1,0 +1,41 @@
+Danish Harbour pack — licence and provenance
+============================================
+
+Author:   Raphael Ferreira (instructor, 22240 CRISPR)
+Date:     7 December 2026
+Licence:  Held by the author. Supplied to this project for use in SALTWATER,
+          the 22240 CRISPR investigation game, and published with it.
+
+Origin
+------
+
+The author produced the source sheets, by hand and/or with a generative image
+tool under their own account, and holds the rights to them. They are not from a
+marketplace, an asset store or a third-party artist, and no third-party licence
+terms attach to them.
+
+The author confirmed this provenance directly on 7 December 2026 and approved
+the pack for use (`approved: true` in PACKS, src/content/assets.ts).
+
+Source sheets
+-------------
+
+    docs/references/1890s Danish Harbor Pixel Asset Sheet.png   1536 x 1024
+
+Kept in the repository as the master. The files beside this licence are cut out
+of it by tools/slice-pack.mjs, which de-fringes the semi-transparent matte and
+then crops each object to its own largest connected shape. Re-running that tool
+regenerates every PNG here from the master, so these files are derived and not
+sources: edit the sheet, not the slices.
+
+The two terrain sheets in docs/references/ are from the same author and the same
+session, and are covered by this same statement. They are not yet sliced.
+
+Note on the artwork
+-------------------
+
+These are continuous-tone illustrations of pixel art rather than true pixel art:
+they have ~100 000 distinct colours and no pixel grid. They are integrated at
+roughly 1:1 on a 64 px tile grid so that nothing is ever resampled, which is the
+only way to keep them looking as intended. See docs/references/README.md for the
+measurements and STYLE_GUIDE.md section 12 for the decision.
