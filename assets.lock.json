@@ -1,14 +1,15 @@
 {
   "note": "sha-256 of each file as last written by tools/make-assets.mjs. Committed on purpose: see tools/guard.mjs.",
   "files": {
-    "tiles.png": "3cdb09b72571c62557d9be29658210c1423d8e54fb19b265a4259f267335f41f",
-    "actor-investigator.png": "3453012dfa74e3596fe450650115072a2ed3bf4f807559ddc70bcb8b59f1ebb8",
-    "actor-fisher.png": "0df7c434420b5596739a05535a00e3bd5232e6d64f2341df43f3aaeab011107c",
-    "actor-midwife.png": "a3507165440429406f66efd2fed0c755bfb6a46362241b4a256fda40f293bb72",
-    "actor-priest.png": "4858424d789a491d6b815d7158f4d2e641dd95936bedb89a8743a3162ec322bb",
-    "actor-child.png": "efd5d44f530f4e2f1d00c74b1e81969596a18b10f93bf0ee6ab351044214ab02",
-    "actor-farmer.png": "67b5894efe4c6374faeef07db2541b77324137e0a018561e10d94280eaf02bce",
-    "actor-smith.png": "002c9b9542537b373a83597696a3639563df5d7c83b176f2e4610c190b0cba6e",
-    "portraits.png": "f1e4425c168600698024ebe4cf91c740f45bf345a0863c553d411acdf33854b5"
+    "tiles.png": "18da949f43659e3eb323f9ce56b0e752cd96223354e1b6ec23afca639eed618c",
+    "actor-investigator.png": "3d6853a3e8d3a760f41d958a323315903228794a1c49a6c2ecfe353c48dce3a3",
+    "actor-fisher.png": "7f41a69dd22c5df9f1b3f6a83164c22662815c2b862e76f5fa847f29e925b66a",
+    "actor-midwife.png": "4d5fd65e219c50c49baefcc62b7f57c3e0f6125f8af1bbf2fd7b8716fceca4ea",
+    "actor-priest.png": "82d717dee509cdec586cc2c95266a1db5698ec8c6d5337802332499f54d7f057",
+    "actor-child.png": "aee88ab3a10bd77ea39b584a0b60edae6fb1be039c67511c4f61479f27debd75",
+    "actor-farmer.png": "5ca335f36f882fd54ac5dade5103f666b7bbff08f313303e1958dbdf72ef15b9",
+    "actor-smith.png": "895927e135e83b77c67a04cef4b7d570650d74f2e8df5a971f9fbd04c3242cb2",
+    "portraits.png": "da988f7aaa24e3de903410a20bd8c52aeae66e740aaffa44936194b91750f142",
+    "glow.png": "87a8c70efc241ba64f2efabb4a4eec2ee65b531b1dde3fc5b331bf3e10ab1e54"
   }
 }

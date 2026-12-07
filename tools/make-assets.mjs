@@ -19,7 +19,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildTileset, TILES, T, COLS } from './make-tiles.mjs';
+import { buildTileset, TILES, T, COLS, glowSprite, GLOW_SIZE } from './make-tiles.mjs';
 import { buildActor, ACTOR_NAMES, FW, FH, COLUMNS } from './make-actors.mjs';
 import { buildPortraits, PORTRAIT_SIZE, PORTRAIT_INDEX } from './make-portraits.mjs';
 import { AssetGuard } from './guard.mjs';
@@ -41,6 +41,9 @@ function emit(name, canvas) {
 console.log('tileset');
 emit('tiles.png', buildTileset());
 
+console.log('light');
+emit('glow.png', glowSprite());
+
 console.log('actors');
 for (const name of ACTOR_NAMES) emit(`actor-${name}.png`, buildActor(name));
 
@@ -61,6 +64,7 @@ writeFileSync(
   + `export const TILESET_COLUMNS = ${COLS};\n`
   + `export const ACTOR_FRAME = { width: ${FW}, height: ${FH}, columns: ${COLUMNS} } as const;\n`
   + `export const PORTRAIT_SIZE = ${PORTRAIT_SIZE};\n`
+  + `export const GLOW_SIZE = ${GLOW_SIZE};\n`
   + `export const ACTOR_SHEETS = ${JSON.stringify(ACTOR_NAMES)} as const;\n`
   + `\nexport type TileName = keyof typeof TILE;\n`,
 );

@@ -123,7 +123,10 @@ export const INVESTIGATION: Investigation = {
     {
       id: 'exon',
       prompt: 'Which exon of CFTR is it in, and of how many?',
-      expects: 'e.g. "exon 4 of 27"',
+      // NOT "e.g. exon 4 of 27". The prompt asks which exon AND of how many, and
+      // an example carrying the real total answered half of its own question. A
+      // format hint must never contain a value the student is being asked for.
+      expects: 'the exon, and the total — e.g. "exon 9 of 14"',
       normalise: 'exon',
       // sha-256("1")
       hash: '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b',

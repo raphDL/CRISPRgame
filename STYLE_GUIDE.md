@@ -47,6 +47,26 @@ If a new element is unsure which family it belongs to, it belongs to the village
 A character is a head and a half taller than a tile. That is what makes a villager read
 as a person standing on the ground rather than as a token sitting on it.
 
+### The two distances
+
+There is one camera and it has two settings, toggled with <kbd>Tab</kbd> or the HUD
+button. Both are computed in `zoomFor()` in `WorldScene.ts`, and both are **integers**.
+
+| | **overview** | **explore** |
+|---|---|---|
+| what it is for | the whole village at once — the composition, where everything is | walking, talking, reading faces |
+| how it is chosen | the largest whole zoom at which `max(w, h)` tiles plus a tile of air fit the window | `min(width/480, height/320)`, floored, at least 2 |
+| in a 13 × 10 room | n/a — a room is never viewed from above | allowed up to 4×, because at the village's zoom a room sits in the window like a postage stamp |
+
+**Zoom is never fractional.** A 1.5× camera resamples every tile and the whole game
+goes soft; one blurry frame undoes every decision in this document. If a map does not
+fit at a whole number, the map is the wrong size, not the camera.
+
+The camera is centred per axis by *widening the camera bounds*, not by removing them:
+a map narrower than the window is centred horizontally and still clamped vertically.
+Removing bounds entirely (`removeBounds()`) is reserved for the overview, where the
+whole map is on screen and there is nothing to clamp.
+
 ---
 
 ## 3. Perspective
@@ -73,6 +93,37 @@ sorts by `row + anchor`, and the player sorts at `row + 0.5`. That single number
 what lets someone walk behind a house and in front of the one below it. A tree's canopy
 has anchor 1 and is *walkable*; its trunk has anchor 0 and is not. Get the anchor wrong
 and the art will look correct standing still and wrong the moment anyone moves.
+
+
+### Buildings are kits, not drawings
+
+A building is **not** drawn tile by tile into the map. It is a row in
+`src/content/buildings.ts` naming a *kit*, and `stampBuilding()` in
+`src/game/systems/buildings.ts` lays the courses. A kit is an entry in `HOUSE_STYLES`
+in `tools/make-tiles.mjs`:
+
+```js
+tavern: { roof:'pantile', tile:'#B05540', wall:'#E2D4B0', trim:'#4A3A2C',
+          shutter:'#9A4336', door:'#6B452A', storeys:2 },
+```
+
+and it generates twelve tiles — `tavernRidge/RidgeL/RidgeR`, `Eave/EaveL/EaveR`,
+`Chimney`, `Wall`, `Base`, `Win`, `WinLit`, `Door`.
+
+This exists because the village was once a terrace of identical boxes: every house was
+made of the same six tiles, so no house had a silhouette of its own. The rule now is
+**one kit per building**, and the kits differ in the three things the eye reads at
+distance, in this order:
+
+1. **roof material and colour** — thatch, pantile, slate. This is 80% of recognition.
+2. **wall wash** — ochre, lime, tarred board, pink limewash, grey stone.
+3. **height and width** — two storeys is the tavern and the church, and nothing else.
+
+Shutters, chimney count and window spacing are detail; they distinguish a building you
+are standing in front of, not one across the square.
+
+To add a building: a kit in `HOUSE_STYLES`, a row in `BUILDINGS`, a room in
+`interiors.ts` under the same `id`. No engine file changes.
 
 ---
 
@@ -104,6 +155,15 @@ soft gradient, never an ellipse wider than the object.
   brightened in place. A lit window is different art: warm frame, visible mullions.
 - The pool of light a lamp or window throws is a separate additive sprite drawn
   **above** the night tint. Below it, the light is just a grey patch.
+- **The pool is dithered, not blurred.** It is a 64 px sprite generated with a 4 × 4
+  Bayer matrix at four alpha steps, so the falloff is made of pixels on the same grid
+  as everything else. A smooth radial gradient is the one effect that instantly reads
+  as "a modern engine drawing over pixel art", and it is banned.
+- The pool is squashed vertically (about 0.72) because it is light falling on ground
+  seen at the tilt in §3, not a sphere.
+- Night is a **blue** tint, `#16294A` at up to 46%, not grey and not black. Indoors it
+  is `#1A1208`, warm, because indoors the light is fire. Darkness that merely removes
+  information is a bug: at full night every path, door and face must still be legible.
 
 ---
 
@@ -178,10 +238,30 @@ because they are easy to repeat.
 
 ---
 
+10. **A blurred glow is not pixel art.** The lamp pool was a radial gradient and it
+    looked like a photograph laid over the tiles. Dithering it to four steps on a
+    Bayer matrix fixed it, and cost nothing.
+11. **Brown is what you get when you stop choosing.** The first village was brown
+    earth, brown roofs, brown fences and grey stone, and it read as sepia rather than
+    as a place. The cure was not saturation — §5 still holds — but *hue separation*:
+    grass green away from the soil, water a green-blue away from the night tint,
+    plaster warm away from the slate. Two neighbouring materials must differ in hue,
+    not only in value.
+12. **A vignette hides the art.** The heavy dark frame round the screen was doing the
+    work that composition should do. It is gone.
+13. **A full-width animated line is a stripe, in water too.** The sea's crests were
+    drawn edge to edge and the whole harbour pulsed like a barcode. Crests are now
+    short and broken, at four rows with different drift speeds.
+14. **Every character must be recognisable with the name box closed.** Build, skirt,
+    hair style and collar in `COSTUMES` carry more than colour does: the smith is
+    broad, the midwife's skirt widens at the hem, the child is short and quick.
+
+---
+
 ## 8. Where the art lives, and how not to lose it
 
 ```
-tools/make-tiles.mjs       80+ tiles        →  public/assets/tiles.png
+tools/make-tiles.mjs       179 tiles        →  public/assets/tiles.png
 tools/make-actors.mjs      7 costumes       →  public/assets/actor-*.png
 tools/make-portraits.mjs   7 faces          →  public/assets/portraits.png
 tools/make-assets.mjs      runs all three, writes the generated index files
@@ -219,7 +299,10 @@ changed without touching anything else.
 | one tile's artwork | its function in `tools/make-tiles.mjs` | `npm run assets` |
 | a character's clothes or build | its entry in `COSTUMES`, `tools/make-actors.mjs` | `npm run assets` |
 | a face | its entry in `PORTRAITS`, `tools/make-portraits.mjs` | `npm run assets` |
-| where a building stands | the character art in `src/content/village.ts` | nothing — it reloads |
+| where a building stands, how wide, how many chimneys | its row in `BUILDINGS`, `src/content/buildings.ts` | nothing — it reloads |
+| what a building is *made of* | its kit in `HOUSE_STYLES`, `tools/make-tiles.mjs` | `npm run assets` |
+| the ground, paths and planting under it | the character art in `src/content/village.ts` | nothing |
+| how close the camera sits | `zoomFor()` in `WorldScene.ts` — whole numbers only | nothing |
 | what a room contains | `src/content/interiors.ts` | nothing |
 | what a villager says, or where they stand | `src/content/npcs.ts` | nothing |
 | a new kind of prop | add a tile, then one line in `OBJECT_LEGEND` | `npm run assets` |

@@ -14,7 +14,7 @@ import './ui/style.css';
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  backgroundColor: '#0b0f12',
+  backgroundColor: '#1A2129',
   // Nearest-neighbour. Without this every tile edge turns to mush and the whole look
   // of the game is gone.
   pixelArt: true,

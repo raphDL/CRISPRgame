@@ -99,12 +99,16 @@ try:
           b.js("return __w.nightTiles.every(t=>t.img.frame.name==t.day) && __w.glows.every(g=>g.alpha===0);"))
 
     # going indoors and out again
-    b.js("__w.teleport(15,11); __w.face('down');", settle=0.3)
+    # Derived from the building data rather than hard-coded, so moving a house in
+    # src/content/buildings.ts does not break the test that proves you can enter it.
+    tavern = b.js("return Object.keys(__w.doors).find(k=>__w.doors[k]==='tavern').split(',').map(Number);")
+    b.js(f"__w.teleport({tavern[0]},{tavern[1]}); __w.face('down');", settle=0.3)
     b.send("Input.dispatchKeyEvent", type="keyDown", key="e", code="KeyE", windowsVirtualKeyCode=69)
     b.send("Input.dispatchKeyEvent", type="keyUp", key="e", code="KeyE", windowsVirtualKeyCode=69)
     b.pump(1.4)
     check("a door leads into the building it belongs to",
-          b.js("return document.querySelector('#hud-place').textContent;")=="The tavern")
+          b.js("return document.querySelector('#hud-place').textContent;")=="The tavern",
+          b.js("return document.querySelector('#hud-place').textContent;"))
     # Sprites live outside the layer containers, so loading a place has to destroy
     # them by hand. It did not, and every trip through a door left the street's
     # villagers — and a second copy of the player — standing in the room.
@@ -125,8 +129,61 @@ try:
           b.js("return document.querySelector('#hud-place').textContent;")=="Saltvik",
           b.js("return document.querySelector('#hud-place').textContent;"))
     check("coming out puts you back at the door you went in by",
-          b.js("return [__w.player.tx, __w.player.ty];")==[15,12],
+          b.js("return [__w.player.tx, __w.player.ty];")==[tavern[0], tavern[1]+1],
           b.js("return [__w.player.tx, __w.player.ty];"))
+
+    # the two camera distances
+    explore = b.js("return __w.cameras.main.zoom;")
+    b.js("__w.setView('overview');", settle=0.6)
+    over = b.js("return __w.cameras.main.zoom;")
+    check("overview shows the whole village", over < explore and over >= 1, [explore, over])
+    check("and the whole of it is on screen",
+          b.js("""const c=__w.cameras.main;
+                 return __w.map.width*16 <= c.width/c.zoom && __w.map.height*16 <= c.height/c.zoom;"""))
+    check("both distances are whole numbers, so nothing is resampled",
+          float(explore).is_integer() and float(over).is_integer(), [explore, over])
+    b.shot("p7-overview.png")
+    b.js("__w.setView('explore');", settle=0.6)
+    check("and it goes back", b.js("return __w.cameras.main.zoom;")==explore)
+
+    # Every building is drawn from its own kit, so no two share a wall tile. This is
+    # the assertion that stops the village sliding back into a terrace of clones.
+    shared = b.js("""
+      const used = __w.buildings.map(bl => {
+        const s = new Set();
+        for (let dy = 0; dy < 3 + bl.storeys; dy++)
+          for (let dx = 0; dx < bl.w; dx++)
+            s.add(__w.map.objects[bl.y+dy][bl.x+dx].index);
+        return [bl.id, s];
+      });
+      const clashes = [];
+      for (let i = 0; i < used.length; i++)
+        for (let j = i+1; j < used.length; j++)
+          if ([...used[i][1]].some(v => used[j][1].has(v)))
+            clashes.push(used[i][0] + '/' + used[j][0]);
+      return clashes;""")
+    check("no two buildings are made of the same tiles", shared == [], shared)
+    check("and there are six of them", b.js("return __w.buildings.length;")==6)
+
+    # Every building, entered and left. A single unknown character in one room's
+    # character art throws inside loadPlace, after the old sprites are destroyed —
+    # which leaves the game in a state where nothing else works either. Checking one
+    # room does not catch it; checking all six does.
+    rooms = b.js("return Object.values(__w.doors);")
+    for rid in rooms:
+        where = b.js(f"return Object.keys(__w.doors).find(k=>__w.doors[k]==='{rid}').split(',').map(Number);")
+        b.js(f"__w.teleport({where[0]},{where[1]}); __w.face('down');", settle=0.3)
+        b.send("Input.dispatchKeyEvent", type="keyDown", key="e", code="KeyE", windowsVirtualKeyCode=69)
+        b.send("Input.dispatchKeyEvent", type="keyUp", key="e", code="KeyE", windowsVirtualKeyCode=69)
+        b.pump(1.2)
+        inside = b.js("return __w.place;")
+        check(f"{rid} can be entered", inside == rid, inside)
+        b.js("__w.teleport(__w.map.width>>1, __w.map.height-1);", settle=0.2)
+        b.send("Input.dispatchKeyEvent", type="keyDown", key="e", code="KeyE", windowsVirtualKeyCode=69)
+        b.send("Input.dispatchKeyEvent", type="keyUp", key="e", code="KeyE", windowsVirtualKeyCode=69)
+        b.pump(1.2)
+        check(f"{rid} can be left", b.js("return __w.place;") == 'village')
+    check("no errors after touring the village", not b.errors, b.errors[:2])
 
     # weather is a front that passes, not a filter left switched on
     check("the weather can be dry",

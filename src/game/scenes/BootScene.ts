@@ -22,6 +22,9 @@ export class BootScene extends Phaser.Scene {
         frameWidth: ACTOR_FRAME.width, frameHeight: ACTOR_FRAME.height,
       });
     }
+    // The pool of light a lamp throws. An image, not a runtime gradient, so it is
+    // dithered pixel art and scales by the same integer as every tile.
+    this.load.image('glow', 'assets/glow.png');
     this.load.spritesheet('portraits', 'assets/portraits.png', {
       frameWidth: PORTRAIT_SIZE, frameHeight: PORTRAIT_SIZE,
     });

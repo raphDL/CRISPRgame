@@ -39,6 +39,10 @@ export const COLUMNS = 6;
  * @property {string} [device] a glowing instrument carried at the hip
  * @property {boolean} [child]
  * @property {boolean} [stoop] walks bent: old, or carrying something heavy
+ * @property {'broad'|'slim'} [build]  torso width; the cheapest silhouette cue after a hat
+ * @property {string} [skirt]  a skirt instead of legs: widens towards the hem
+ * @property {'crop'|'long'|'bun'|'thin'} [hairStyle]  the head's outline
+ * @property {string} [beard]
  */
 
 export const COSTUMES = {
@@ -57,31 +61,35 @@ export const COSTUMES = {
   fisher: {
     skin: '#B08258', hair: '#6E6A60', top: '#49565C', bottom: '#3A3028',
     boot: '#241C14', coat: '#5A6B6E', hat: '#3C4A4E', hatBrim: '#46565A', stoop: true,
+    build: 'broad', beard: '#7E7A70', hairStyle: 'thin',
   },
   // Dark dress, pale shawl, tall. Reads as authority at a glance.
   midwife: {
-    skin: '#D2A982', hair: '#4A3524', top: '#52303A', bottom: '#2E2028',
-    boot: '#241C14', shawl: '#C8BCA2',
+    skin: '#D2A982', hair: '#6A5540', top: '#6B3A46', bottom: '#2E2028',
+    boot: '#241C14', shawl: '#DCD0B4', skirt: '#4A2A33', hairStyle: 'bun',
   },
   // All black, narrow, flat wide hat. Unmistakable.
   priest: {
-    skin: '#C19A72', hair: '#5A5248', top: '#1C1A18', bottom: '#1C1A18',
-    boot: '#141210', coat: '#201E1C', hat: '#141210', hatBrim: '#1C1A18',
+    skin: '#C19A72', hair: '#5A5248', top: '#24222A', bottom: '#1C1A18',
+    boot: '#141210', coat: '#262430', hat: '#16141A', hatBrim: '#201E26',
+    build: 'slim', hairStyle: 'thin', collar: '#E8E4D8',
   },
   // Small, bright, bare-headed.
   child: {
-    skin: '#D8B38C', hair: '#8A6A3C', top: '#8A6E4A', bottom: '#4C3A2A',
-    boot: '#2E2419', child: true,
+    skin: '#E6C49C', hair: '#C99A48', top: '#C96F5E', bottom: '#4C6A8A',
+    boot: '#2E2419', child: true, hairStyle: 'long',
   },
   // Straw hat, apron, broad.
   farmer: {
-    skin: '#A87A58', hair: '#2A2520', top: '#6E6A4A', bottom: '#4A3B2E',
-    boot: '#2E2419', hat: '#B9933F', hatBrim: '#D8B45E', apron: '#7E7159',
+    skin: '#A87A58', hair: '#4A3A24', top: '#7E8A52', bottom: '#4A3B2E',
+    boot: '#2E2419', hat: '#D8B45E', hatBrim: '#EDD089', apron: '#9A8C62',
+    skirt: '#5A4A34', build: 'broad', hairStyle: 'bun',
   },
   // Leather apron, bare arms, heavy.
   smith: {
-    skin: '#9C6F4E', hair: '#211E1A', top: '#3A3430', bottom: '#2E2A26',
-    boot: '#1A1714', apron: '#6B4A2E',
+    skin: '#9C6F4E', hair: '#211E1A', top: '#8A4A3A', bottom: '#2E2A26',
+    boot: '#1A1714', apron: '#5A3A22', build: 'broad', beard: '#2A2420',
+    hairStyle: 'crop',
   },
 };
 
@@ -122,7 +130,21 @@ function frame(k, dir, step) {
   /* ── legs ── */
   const swing = idle ? 0 : step === 1 ? 1 : step === 3 ? -1 : 0;
   const legDark = mix(k.bottom, '#000000', 0.28);
-  if (dir === 1 || dir === 2) {
+  if (k.skirt) {
+    // A skirt widens towards the hem and hides the legs, so the walk is read from
+    // the hem swinging rather than from a stride. It is the strongest silhouette
+    // difference available between two people of the same height.
+    const top = legTop - 2 + bob;
+    for (let i = 0; i < legLen + 2; i += 1) {
+      const w = 6 + Math.floor((i / (legLen + 2)) * 5);
+      const x = 8 - Math.round(w / 2) + (i > legLen - 1 ? swing : 0);
+      c.rect(x, top + i, w, 1, i < 2 ? mix(k.skirt, '#FFFFFF', 0.1) : k.skirt);
+      c.px(x, top + i, mix(k.skirt, '#FFFFFF', 0.18));
+      c.px(x + w - 1, top + i, mix(k.skirt, '#000000', 0.3));
+    }
+    c.rect(6, ground - 1, 2, 1, k.boot);
+    c.rect(9, ground - 1, 2, 1, k.boot);
+  } else if (dir === 1 || dir === 2) {
     // Side-on: one leg behind the other, so the stride actually reads.
     const lead = dir === 2 ? swing : -swing;
     c.rect(7, legTop + bob, 3, legLen, legDark);
@@ -144,8 +166,9 @@ function frame(k, dir, step) {
   }
 
   /* ── torso ── */
-  const bw = k.coat ? 10 : 8;
-  const bx = k.coat ? 3 : 4;
+  const girth = k.build === 'broad' ? 1 : k.build === 'slim' ? -1 : 0;
+  const bw = (k.coat ? 10 : 8) + girth;
+  const bx = Math.round((FW - bw) / 2);
   c.rect(bx, bY, bw, bodyH, k.top);
   c.vline(bx, bY, bodyH, mix(k.top, '#ffffff', 0.16));
   c.vline(bx + bw - 1, bY, bodyH, mix(k.top, '#000000', 0.26));
@@ -212,27 +235,64 @@ function frame(k, dir, step) {
   }
 
   /* ── head ── */
-  const hw = child ? 5 : 6;
+  const hw = child ? 5 : 6 + (k.build === 'broad' ? 1 : 0);
   const hx = 8 - Math.floor(hw / 2);
   c.rect(hx, hY, hw, headH, k.skin);
   c.vline(hx, hY, headH, mix(k.skin, '#000000', 0.18));
   c.hline(hx, hY + headH - 1, hw, mix(k.skin, '#000000', 0.28));
 
+  /*
+   * Hair, and the four pixels of face.
+   *
+   * `hairStyle` changes the OUTLINE of the head, which is the only part of a face
+   * that survives at this size: a bun adds a knob, long hair squares the shoulders
+   * off, thinning hair exposes the crown. Two villagers with the same outline are
+   * the same villager however their eyes are coloured.
+   */
+  const hairLit = mix(k.hair, '#FFFFFF', 0.18);
+  const style = k.hairStyle ?? 'crop';
   if (dir === 3) {
     c.rect(hx, hY, hw, headH - 1, k.hair);       // from behind: all hair
+    c.hline(hx, hY, hw, hairLit);
+    if (style === 'long') c.rect(hx, hY + headH - 1, hw, 2, k.hair);
+    if (style === 'bun') { c.rect(hx + 2, hY - 2, 3, 2, k.hair); c.px(hx + 2, hY - 2, hairLit); }
   } else {
-    c.rect(hx, hY, hw, 2, k.hair);
+    const fringe = style === 'thin' ? 1 : 2;
+    c.rect(hx, hY, hw, fringe, k.hair);
+    c.hline(hx, hY, hw, hairLit);
+    if (style === 'long') {
+      c.vline(hx, hY, headH + 1, k.hair);
+      c.vline(hx + hw - 1, hY, headH + 1, k.hair);
+    }
+    if (style === 'bun') c.rect(hx + (dir === 1 ? hw - 1 : dir === 2 ? -1 : 2), hY - 1, 2, 2, k.hair);
+    if (style === 'thin') c.px(hx + hw - 2, hY, mix(k.skin, '#000000', 0.1));
+
+    // eyes, a brow shadow above them, and a mouth
+    const eye = '#2A2520';
     if (dir === 0) {
-      c.px(hx + 1, hY + 3, '#2A2520');
-      c.px(hx + hw - 2, hY + 3, '#2A2520');
+      c.hline(hx + 1, hY + fringe, hw - 2, mix(k.skin, '#000000', 0.22));
+      c.px(hx + 1, hY + fringe + 1, eye);
+      c.px(hx + hw - 2, hY + fringe + 1, eye);
+      c.px(hx + Math.floor(hw / 2), hY + fringe + 2, mix(k.skin, '#000000', 0.16));
       c.px(hx + 2, hY + headH - 2, mix(k.skin, '#6A3A32', 0.5));
     } else if (dir === 1) {
-      c.px(hx + 1, hY + 3, '#2A2520');
+      c.px(hx + 1, hY + fringe + 1, eye);
       c.rect(hx + hw - 2, hY, 2, 3, k.hair);
+      c.px(hx, hY + fringe + 2, mix(k.skin, '#000000', 0.2));
     } else {
-      c.px(hx + hw - 2, hY + 3, '#2A2520');
+      c.px(hx + hw - 2, hY + fringe + 1, eye);
       c.rect(hx, hY, 2, 3, k.hair);
+      c.px(hx + hw - 1, hY + fringe + 2, mix(k.skin, '#000000', 0.2));
     }
+    if (k.beard) {
+      c.rect(hx, hY + headH - 2, hw, 2, k.beard);
+      c.hline(hx, hY + headH - 2, hw, mix(k.beard, '#FFFFFF', 0.15));
+      c.px(hx + Math.floor(hw / 2), hY + headH - 1, mix(k.beard, '#000000', 0.3));
+    }
+  }
+  if (k.collar) {
+    // a clerical band: two white pixels at the throat, and nothing else on him is pale
+    c.rect(hx + 1, hY + headH, hw - 2, 1, k.collar);
   }
 
   /* ── hat, drawn last so it sits on top of the hair ── */

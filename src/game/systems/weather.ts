@@ -32,6 +32,7 @@ export class Weather {
   private fog = 0.25;
   private fogTarget = 0.25;
   private untilChange = 20;
+  private world: { w: number; h: number } | null = null;
 
   private scene: Phaser.Scene;
 
@@ -77,6 +78,28 @@ export class Weather {
     this.untilChange = 70 + Math.random() * 150;
   }
 
+  /**
+   * The rectangle, in the camera's own scaled space, that the world actually
+   * occupies. In overview the village is smaller than the window, and rain and mist
+   * drawn across the whole viewport fall through the black border around it — which
+   * reads as banding across the screen rather than as weather over a village.
+   */
+  private worldRect(camera: Phaser.Cameras.Scene2D.Camera, w: number, h: number) {
+    const m = this.world;
+    if (!m) return { x: 0, y: 0, w, h };
+    const x = Math.max(0, -camera.scrollX);
+    const y = Math.max(0, -camera.scrollY);
+    return {
+      x,
+      y,
+      w: Math.min(w, m.w - camera.scrollX) - x,
+      h: Math.min(h, m.h - camera.scrollY) - y,
+    };
+  }
+
+  /** The size of the loaded map, so weather stops at the edge of the world. */
+  setWorld(w: number, h: number) { this.world = { w, h }; }
+
   update(delta: number, camera: Phaser.Cameras.Scene2D.Camera) {
     if (!this.enabled) return;
     const dts = delta / 1000;
@@ -95,6 +118,7 @@ export class Weather {
     // Every drop keeps falling whatever the weather; how many of them are DRAWN is
     // what makes it rain. Freezing the unused ones would park a crowd of drops
     // mid-air, waiting to blink on together when the next front arrived.
+    const rect = this.worldRect(camera, w, h);
     const falling = Math.round(this.drops.length * this.rain);
     this.gfx.clear();
     this.gfx.setScale(1 / camera.zoom);
@@ -106,8 +130,9 @@ export class Weather {
       if (d.y > h + VIEW_PAD) { d.y = -VIEW_PAD; d.x = Math.random() * (w + VIEW_PAD); }
       if (d.x > w + VIEW_PAD) d.x = -VIEW_PAD;
       if (i >= falling) return;
+      if (d.x < rect.x || d.x > rect.x + rect.w || d.y < rect.y || d.y > rect.y + rect.h) return;
       this.gfx.moveTo(Math.round(d.x), Math.round(d.y));
-      this.gfx.lineTo(Math.round(d.x), Math.round(d.y + d.len));
+      this.gfx.lineTo(Math.round(d.x), Math.round(Math.min(d.y + d.len, rect.y + rect.h)));
     });
     if (falling) this.gfx.strokePath();
 
@@ -116,9 +141,12 @@ export class Weather {
     this.mist.clear();
     this.mist.setScale(1 / camera.zoom);
     for (let i = 0; i < 4; i += 1) {
-      const y = ((this.t * (6 + i * 3) + i * 70) % (h + 160)) - 80;
+      const y = ((this.t * (6 + i * 3) + i * 70) % (rect.h + 160)) - 80 + rect.y;
+      const top = Math.max(rect.y, Math.round(y));
+      const bottom = Math.min(rect.y + rect.h, Math.round(y) + 26 + i * 10);
+      if (bottom <= top) continue;
       this.mist.fillStyle(0x8e9aa0, 0.03 + this.fog * 0.07);
-      this.mist.fillRect(0, Math.round(y), w, 26 + i * 10);
+      this.mist.fillRect(rect.x, top, rect.w, bottom - top);
     }
   }
 }

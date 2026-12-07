@@ -62,79 +62,79 @@ const _ = ' '.repeat(W);
 export const INTERIORS: Record<string, Interior> = {
   lodging: room('lodging', 'Your lodging', [
     _,
-    '  n   n   n  ',
-    ' BE  T   dX  ',
-    ' X   c    S  ',
-    _,
+    '  n   n   d  ',
+    '  E       X  ',
+    '  i   T      ',
+    '      c      ',
     '     R       ',
-    ' h        h  ',
-    ' T        X  ',
-    ' c           ',
+    '  h       S  ',
+    '          S  ',
+    '  B          ',
     _,
   ]),
 
   tavern: room('tavern', 'The tavern', [
     _,
     '  n  n   n   ',
-    ' BE S   S S  ',
-    ' B           ',
+    '  E K   S S  ',
+    '    B        ',
     ' Tc      Tc  ',
-    ' hh      hh  ',
+    ' ss      ss  ',
     '     R       ',
     ' Tc      Tc  ',
-    ' hh      hh  ',
+    ' ss      ss  ',
     _,
   ]),
 
   church: room('church', 'The church', [
     _,
     '   n     n   ',
-    '    A A      ',
-    ' c    R    c ',
+    '   c A c     ',
+    '     p       ',
+    '  hh     hh  ',
     _,
-    ' hh  h h  hh ',
+    '  hh     hh  ',
     _,
-    ' hh  h h  hh ',
-    _,
+    '  hh     hh  ',
     _,
   ]),
 
   smithy: room('smithy', 'The smithy', [
     _,
-    '  n     n    ',
-    ' XE  T   SS  ',
-    ' X   c    S  ',
-    _,
-    ' B        BB ',
-    _,
-    ' Tc       X  ',
-    ' h        X  ',
+    '  F      S   ',
+    '         S   ',
+    '      X      ',
+    '  v      BB  ',
+    '      s      ',
+    '  X          ',
+    '  B      T   ',
+    '         c   ',
     _,
   ]),
 
   cottage: room('cottage', 'A cottage', [
     _,
     '   n    n    ',
-    ' BE Tc  dX   ',
-    ' X       S   ',
-    _,
-    '     R       ',
-    ' h        h  ',
-    _,
-    ' X        B  ',
+    '   E    l    ',
+    '   u    w    ',
+    '   T         ',
+    '   c R       ',
+    '  s          ',
+    '        d    ',
+    '  C     X    ',
     _,
   ]),
 
   midwifeHouse: room('midwifeHouse', "Mother Bruun's house", [
     _,
     '  n   n   n  ',
-    ' BE S   S dX ',
-    ' X  S   S  S ',
-    ' Tc          ',
-    ' h   R       ',
+    '  E H   H S  ',
+    '  u       S  ',
+    '  T    k     ',
+    '  c R  s     ',
     _,
-    '        Tc   ',
-    ' X  B   h    ',
+    '  C      T   ',
+    '  B  d   c   ',
     _,
   ]),
 };
@@ -147,6 +147,13 @@ export const INTERIOR_GROUND = {
   x: { tile: 'door', walk: true, exit: true },
 } as const;
 
+/*
+ * The interior legend.
+ *
+ * The first block is furniture anyone might own. The second is the point of this
+ * table: objects that belong to exactly one person, so that walking into a room
+ * tells you whose room it is before anybody speaks.
+ */
 export const INTERIOR_OBJECTS = {
   n: { tile: 'windowLit', walk: false, glow: 0.5 },
   E: { tile: 'hearth', walk: false, glow: 1.1 },
@@ -158,5 +165,19 @@ export const INTERIOR_OBJECTS = {
   S: { tile: 'shelf', walk: false },
   A: { tile: 'altar', walk: false },
   d: { tile: 'bed', walk: false },
+  s: { tile: 'stool', walk: false },
+  C: { tile: 'chest', walk: false },
+  k: { tile: 'crockery', walk: false, anchor: 1 },
+
+  // ── whose room this is ──
+  i: { tile: 'caseOpen', walk: false, glow: 0.35 },   // the investigator's, and only his
+  F: { tile: 'forge', walk: false, anchor: 1, glow: 0.9 },
+  v: { tile: 'anvil', walk: false },
+  l: { tile: 'loom', walk: false, anchor: 1 },
+  w: { tile: 'spinningWheel', walk: false },
+  u: { tile: 'cauldron', walk: false, glow: 0.4 },
+  H: { tile: 'herbs', walk: false, anchor: 1 },
+  p: { tile: 'pulpit', walk: false, anchor: 1 },
+  K: { tile: 'cradle', walk: false },
   h: { tile: 'bench', walk: false },
 } as const;

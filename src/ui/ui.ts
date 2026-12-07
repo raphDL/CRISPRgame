@@ -15,7 +15,7 @@
 import { bus } from '../game/systems/bus';
 import { INVESTIGATION, type Finding } from '../content/investigation';
 import { isCorrect } from '../game/systems/answers';
-import type { Npc } from '../content/npcs';
+import { NPCS, type Npc } from '../content/npcs';
 import { PORTRAIT_INDEX } from '../content/portrait-index';
 import { audio } from '../game/systems/audio';
 
@@ -151,38 +151,36 @@ function renderLab() {
 
 /* ───────────────────────── the notebook ───────────────────────── */
 
-function renderNotebook() {
-  const host = $('#nb-body');
-  host.innerHTML = '';
+/*
+ * The notebook.
+ *
+ * A field journal, not a questionnaire. The investigator keeps four kinds of thing
+ * in it, and they are kept apart because they are different kinds of evidence:
+ *
+ *   WITNESSES    who has been spoken to. Testimony. Not scored, not scoreable.
+ *   SAMPLES      what was taken, and from whom.
+ *   READINGS     what the instrument said. Verbatim, selectable, uninterpreted.
+ *   FINDINGS     what the investigator has established from the archives. The only
+ *                part that is checked, and it is checked against a hash.
+ *   CONCLUSION   free prose. Recorded, never marked.
+ *
+ * Nothing in here interprets anything. The section headings are organisation, not
+ * instruction: no section says what kind of answer is likely, no entry comments on
+ * another, and a wrong finding is rejected without correction. The withholding
+ * discipline in AGENTS.md applies to this file as much as to any villager's line.
+ */
 
-  for (const f of INVESTIGATION.findings) {
-    host.append(findingRow(f));
-  }
-
-  const note = document.createElement('div');
-  note.className = 'free';
-  note.innerHTML = '<label for="nb-free">What do you make of it?</label>'
-    + '<p class="hint">Recorded, never marked. This is for you and for your instructor; '
-    + 'the game will not tell you whether it agrees.</p>';
-  const ta = document.createElement('textarea');
-  ta.id = 'nb-free';
-  ta.rows = 5;
-  ta.value = save.notes.free ?? '';
-  ta.oninput = () => { save.notes.free = ta.value; persist(); };
-  note.append(ta);
-  host.append(note);
-
-  const done = INVESTIGATION.findings.every((f) => save.solved.includes(f.id));
-  const end = document.createElement('div');
-  end.className = 'conclusion';
-  end.hidden = !done;
-  if (done) {
-    end.innerHTML = `<h3>${INVESTIGATION.title}</h3>`
-      + INVESTIGATION.conclusion.map((p) => `<p>${p}</p>`).join('');
-  }
-  host.append(end);
-}
-
+/**
+ * One finding: the question, a field, and a verdict that is only ever "recorded" or
+ * "not that".
+ *
+ * The rules this row exists to enforce, from AGENTS.md:
+ *   - a wrong answer is REJECTED AND NOT CORRECTED. No "close", no first letter, no
+ *     narrowing of the field.
+ *   - the expected value is never in the DOM. What is compared is a hash.
+ *   - the placeholder is a FORMAT hint and must not contain a value the student is
+ *     being asked for.
+ */
 function findingRow(f: Finding) {
   const solved = save.solved.includes(f.id);
   const row = document.createElement('div');
@@ -238,6 +236,93 @@ function findingRow(f: Finding) {
   return row;
 }
 
+function section(title: string, note?: string) {
+  const el = document.createElement('section');
+  el.className = 'journal-part';
+  el.innerHTML = `<h3>${title}</h3>${note ? `<p class="hint">${note}</p>` : ''}`;
+  return el;
+}
+
+function renderWitnesses() {
+  const el = section(
+    'Witnesses',
+    'Who has spoken to you. Their words are their own; nothing here is marked.',
+  );
+  const list = document.createElement('ul');
+  list.className = 'witnesses';
+  const met = NPCS.filter((n) => save.met.includes(n.id));
+  if (!met.length) {
+    list.innerHTML = '<li class="empty">Nobody yet. Press <kbd>E</kbd> beside someone.</li>';
+  }
+  for (const n of met) {
+    const li = document.createElement('li');
+    const heard = save.lineIndex[n.id] ?? 0;
+    li.innerHTML = `<strong>${n.name}</strong>`
+      + `<span class="count">${Math.min(heard + 1, n.lines.length)} of ${n.lines.length} heard</span>`;
+    list.append(li);
+  }
+  el.append(list);
+  return el;
+}
+
+function renderSamples() {
+  const el = section('Samples', 'Taken in the village and read on the instrument.');
+  for (const sm of INVESTIGATION.samples) {
+    const card = document.createElement('div');
+    card.className = 'sample';
+    const dl = document.createElement('dl');
+    for (const row of sm.readout) {
+      dl.insertAdjacentHTML(
+        'beforeend',
+        `<dt>${row.field}</dt><dd><code>${row.value}</code></dd>`,
+      );
+    }
+    card.innerHTML = `<h4>${sm.label}</h4><p class="prov">${sm.provenance}</p>`;
+    card.append(dl);
+    el.append(card);
+  }
+  return el;
+}
+
+function renderNotebook() {
+  const host = $('#nb-body');
+  host.innerHTML = '';
+  host.append(renderWitnesses());
+  host.append(renderSamples());
+
+  const found = section(
+    'Findings',
+    'What you have established, from the archives. Recorded once it is right; '
+    + 'never corrected if it is not.',
+  );
+  for (const f of INVESTIGATION.findings) found.append(findingRow(f));
+  host.append(found);
+
+  const note = section(
+    'What you make of it',
+    'Recorded, never marked. This is for you and for your instructor; the game will '
+    + 'not tell you whether it agrees.',
+  );
+  const ta = document.createElement('textarea');
+  ta.id = 'nb-free';
+  ta.rows = 6;
+  ta.placeholder = 'Write it as you would write it in the field.';
+  ta.value = save.notes.free ?? '';
+  ta.oninput = () => { save.notes.free = ta.value; persist(); };
+  note.append(ta);
+  host.append(note);
+
+  const done = INVESTIGATION.findings.every((f) => save.solved.includes(f.id));
+  const end = document.createElement('div');
+  end.className = 'conclusion';
+  end.hidden = !done;
+  if (done) {
+    end.innerHTML = `<h3>${INVESTIGATION.title}</h3>`
+      + INVESTIGATION.conclusion.map((p) => `<p>${p}</p>`).join('');
+  }
+  host.append(end);
+}
+
 /* ───────────────────────── wiring ───────────────────────── */
 
 export function initUi() {
@@ -253,6 +338,13 @@ export function initUi() {
   $('#btn-lab').onclick = () => { renderLab(); show('lab'); };
   $('#btn-notebook').onclick = () => { renderNotebook(); show('notebook'); };
   $('#btn-brief').onclick = () => show('brief');
+
+  const view = $<HTMLButtonElement>('#btn-view');
+  view.onclick = () => bus.emit('view:toggle', null);
+  bus.on('view', (mode) => {
+    view.innerHTML = mode === 'overview'
+      ? 'Walk <kbd>Tab</kbd>' : 'Overview <kbd>Tab</kbd>';
+  });
 
   // Sound. The button is also a gesture, so pressing it is what starts the audio
   // context the first time if the player has not clicked the world yet.

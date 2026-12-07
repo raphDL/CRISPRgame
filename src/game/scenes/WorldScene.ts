@@ -15,8 +15,9 @@ import Phaser from 'phaser';
 import { TILE, TILE_SIZE } from '../../content/tile-index';
 import { parseMap, type ParsedMap, type LegendEntry } from '../systems/maps';
 import {
-  GROUND, OBJECTS, GROUND_LEGEND, OBJECT_LEGEND, DOORS, SPAWN,
+  GROUND, OBJECTS, GROUND_LEGEND, OBJECT_LEGEND, DOORS, SPAWN, BUILDINGS,
 } from '../../content/village';
+import { stampBuildings } from '../systems/buildings';
 import { INTERIORS, INTERIOR_GROUND, INTERIOR_OBJECTS } from '../../content/interiors';
 import { NPCS, type Npc } from '../../content/npcs';
 import { Clock } from '../systems/clock';
@@ -75,6 +76,11 @@ export class WorldScene extends Phaser.Scene {
   /** Where we came in, so leaving a building puts us back at its door. */
   private returnTo: { x: number; y: number } | null = null;
   private clock = new Clock();
+  /** The door table, exposed for the test harness; the map is not readable from the DOM. */
+  readonly doors = DOORS;
+  readonly buildings = BUILDINGS;
+  /** Which of the two camera distances is in use. See zoomFor(). */
+  view: 'overview' | 'explore' = 'explore';
   weather!: Weather;
   private nightLayer!: Phaser.GameObjects.Rectangle;
   private blocked = false;
@@ -84,7 +90,6 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create() {
-    this.makeGlowTexture();
     this.groundLayer = this.add.container(0, 0).setDepth(0);
     this.objectLayer = this.add.container(0, 0).setDepth(10);
 
@@ -121,31 +126,13 @@ export class WorldScene extends Phaser.Scene {
     (window as unknown as Record<string, unknown>).__w = this;
 
     this.cameras.main.setRoundPixels(true);
-    this.cameras.main.setZoom(this.pickZoom());
-    this.frameCamera();
-    this.scale.on('resize', () => {
-      this.cameras.main.setZoom(this.pickZoom());
-      this.frameCamera();
+    this.setView('explore');
+    this.scale.on('resize', () => this.setView(this.view));
+    this.input.keyboard!.on('keydown-TAB', (e: KeyboardEvent) => {
+      e.preventDefault();
+      this.toggleView();
     });
-  }
-
-  /**
-   * The warm pool a lamp or a lit window throws on the ground, as one small texture
-   * drawn at scene start. Concentric translucent discs: at this zoom a real light
-   * would be a blur, and blur is the one thing this look cannot have. The discs are
-   * on 2-pixel steps so the falloff stays visibly stepped, like paint rather than
-   * like a shader.
-   */
-  private makeGlowTexture() {
-    if (this.textures.exists('glow')) return;
-    const r = 28;
-    const g = this.make.graphics({ x: 0, y: 0 }, false);
-    for (let i = r; i > 0; i -= 2) {
-      g.fillStyle(0xffd9a0, 0.055 * (1 - i / r) + 0.01);
-      g.fillCircle(r, r, i);
-    }
-    g.generateTexture('glow', r * 2, r * 2);
-    g.destroy();
+    bus.on('view:toggle', () => this.toggleView());
   }
 
   /** Put the player somewhere, for tests and for arriving through a door. */
@@ -162,11 +149,48 @@ export class WorldScene extends Phaser.Scene {
     this.playStand(this.player);
   }
 
-  /** Integer zoom only: a fractional one turns every hard edge into porridge. */
-  private pickZoom() {
-    const byWidth = this.scale.gameSize.width / 320;
-    const byHeight = this.scale.gameSize.height / 208;
-    return Math.max(2, Math.floor(Math.min(byWidth, byHeight)));
+  /*
+   * Two ways of looking at the village.
+   *
+   * OVERVIEW shows all thirty-two tiles square at once. The village is a miniature
+   * and it should be possible to see the whole of it — where the harbour is in
+   * relation to the church, which roof belongs to which person — without walking.
+   * EXPLORE is the working zoom, close enough to read a face.
+   *
+   * Both are INTEGER zooms. A fractional one resamples every tile and turns the
+   * entire look of the game to porridge; it is the one setting here that cannot be
+   * compromised on. The number is therefore chosen as the largest integer that
+   * fits, never as a ratio.
+   */
+  private zoomFor(mode: 'overview' | 'explore') {
+    const { width, height } = this.scale.gameSize;
+    if (mode === 'overview') {
+      const span = Math.max(this.map?.width ?? 32, this.map?.height ?? 32) * T;
+      // leave a tile of air round the edge so the village sits in the window
+      return Math.max(1, Math.floor(Math.min(width, height - 64) / (span + T * 2)));
+    }
+    // A wider reference frame than the old 320x208, which was so tight that the
+    // player saw four houses and no context.
+    const base = Math.max(2, Math.floor(Math.min(width / 480, height / 320)));
+    // A room is a tenth the area of the village. At the village's zoom it sits in
+    // the middle of the window like a postage stamp, so a small map is allowed to
+    // come closer — up to 4x, past which the pixels are the subject.
+    const mapW = (this.map?.width ?? 32) * T;
+    const mapH = (this.map?.height ?? 32) * T;
+    const fit = Math.floor(Math.min(width / mapW, (height - 120) / mapH));
+    return Math.min(4, Math.max(base, fit));
+  }
+
+  /** Switch between seeing the whole village and walking about in it. */
+  setView(mode: 'overview' | 'explore') {
+    this.view = mode;
+    this.cameras.main.setZoom(this.zoomFor(mode));
+    this.frameCamera();
+    bus.emit('view', mode);
+  }
+
+  toggleView() {
+    this.setView(this.view === 'overview' ? 'explore' : 'overview');
   }
 
   /* ───────────────────────── loading a place ───────────────────────── */
@@ -209,14 +233,29 @@ export class WorldScene extends Phaser.Scene {
         GROUND_LEGEND as unknown as Record<string, LegendEntry>,
         OBJECT_LEGEND as unknown as Record<string, LegendEntry>,
       );
+      // Buildings are stamped over the parsed object layer rather than drawn into
+      // the character art, so a house is one line of data and every house can be a
+      // different house.
+      stampBuildings(this.map.objects, BUILDINGS, (n) => {
+        const i = (TILE as Record<string, number>)[n];
+        if (i === undefined) throw new Error(`unknown tile "${n}" — run \`npm run assets\``);
+        return i;
+      });
+      for (let y = 0; y < this.map.height; y += 1) {
+        for (let x = 0; x < this.map.width; x += 1) {
+          this.map.passable[y][x] = this.map.ground[y][x].walk && this.map.objects[y][x].walk;
+        }
+      }
       bus.emit('place', 'Saltvik');
     }
 
     this.paintTiles();
+    if (!inside) this.paintBuildingShadows();
     this.spawnNpcs(inside ? id : undefined);
     this.spawnPlayer(tx, ty);
 
     this.frameCamera();
+    this.weather.setWorld(this.map.width * T, this.map.height * T);
     this.weather.setEnabled(!inside);
     audio.setBed(inside ? 'inside' : 'outside');
   }
@@ -235,13 +274,48 @@ export class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const mapW = this.map.width * T;
     const mapH = this.map.height * T;
-    if (mapW <= cam.width / cam.zoom && mapH <= cam.height / cam.zoom) {
+    const viewW = cam.width / cam.zoom;
+    const viewH = cam.height / cam.zoom;
+
+    // Centre on each axis independently, by widening the camera's BOUNDS rather
+    // than by moving the camera. Phaser clamps scroll into its bounds and follows
+    // on both axes or neither, so a 512-pixel village in a 1280-pixel window used
+    // to sit against the left edge with the sea cut off on the right. Bounds that
+    // are the size of the view, centred on the map, make the clamp do the centring
+    // for us and let the follow carry on working on the axis that still scrolls.
+    const x = mapW < viewW ? -(viewW - mapW) / 2 : 0;
+    const y = mapH < viewH ? -(viewH - mapH) / 2 : 0;
+    cam.setBounds(x, y, Math.max(mapW, viewW), Math.max(mapH, viewH));
+
+    if (this.view === 'overview') {
       cam.stopFollow();
-      cam.removeBounds();
       cam.centerOn(mapW / 2, mapH / 2);
     } else {
-      cam.setBounds(0, 0, mapW, mapH);
       cam.startFollow(this.player.sprite, true, 0.12, 0.12);
+    }
+  }
+
+  /**
+   * The shadow a building throws on the ground in front of it.
+   *
+   * Without it a house is a picture pasted onto the grass. One soft dark strip per
+   * building, under the bottom course, is enough to sit it down — and it has to be
+   * a drawn object rather than a tile, because it falls on whatever ground happens
+   * to be there.
+   */
+  private paintBuildingShadows() {
+    for (const b of BUILDINGS) {
+      const bottom = (b.y + 3 + b.storeys) * T;
+      const strip = this.add
+        .rectangle(b.x * T + 1, bottom, b.w * T - 2, 3, 0x14233A, 0.3)
+        .setOrigin(0, 0)
+        .setDepth(9.5);
+      this.objectLayer.add(strip);
+      const soft = this.add
+        .rectangle(b.x * T + 3, bottom + 3, b.w * T - 6, 2, 0x14233A, 0.16)
+        .setOrigin(0, 0)
+        .setDepth(9.5);
+      this.objectLayer.add(soft);
     }
   }
 
@@ -562,7 +636,11 @@ export class WorldScene extends Phaser.Scene {
     // never as bright as the street, which is what makes a doorway worth walking
     // through, and it gives the hearth and the candles something to be brighter than.
     const dark = this.inside ? Math.max(0.42, outside * 0.9) : outside;
-    this.nightLayer.setFillStyle(this.inside ? 0x120E0A : 0x101a2a, dark * 0.62);
+    // A blue night rather than a black one, and a good deal lighter than it was.
+    // The brief for this village is "atmospheric but readable": you should be able
+    // to see where the path goes at midnight, and the colour should tell you it is
+    // night without the brightness having to.
+    this.nightLayer.setFillStyle(this.inside ? 0x1A1208 : 0x16294A, dark * 0.46);
 
     // Windows and lamps swap tile, rather than being tinted. A lit window is a
     // different piece of art from a dark one — warm frame, curtain, a figure's
