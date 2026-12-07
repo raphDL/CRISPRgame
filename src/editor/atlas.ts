@@ -16,6 +16,8 @@
 import {
   ALL_ASSETS, isUsable, type Asset, type PropAsset, type SheetAsset,
 } from '../content/assets';
+import { ACTOR_SHEETS } from '../content/tile-index';
+import { NPCS } from '../content/npcs';
 
 export interface PropEntry {
   asset: PropAsset;
@@ -36,9 +38,26 @@ export interface SheetEntry {
   count: number;
 }
 
+/**
+ * A character sheet, for placing people.
+ *
+ * Four rows of six — down, left, right, up — the same contract BootScene
+ * builds animations from. The editor only ever draws frame 0 of a row.
+ */
+export interface ActorEntry {
+  /** The sheet name, WITHOUT the `actor-` prefix. This is what a world stores. */
+  name: string;
+  image: CanvasImageSource;
+  frameWidth: number;
+  frameHeight: number;
+}
+
 export interface Atlas {
   props: Map<string, PropEntry>;
   sheets: Map<string, SheetEntry>;
+  actors: Map<string, ActorEntry>;
+  /** Villagers that already exist, for attaching an identity to a placement. */
+  villagers: Array<{ id: string; name: string; sprite: string }>;
   /** Categories in display order, each with its props. */
   categories: Array<{ name: string; props: PropEntry[] }>;
   /** Assets the manifest describes but which would not load. */
@@ -115,10 +134,41 @@ export async function loadAtlas(base = './'): Promise<Atlas> {
 
   const props = new Map<string, PropEntry>();
   const sheets = new Map<string, SheetEntry>();
+  const actors = new Map<string, ActorEntry>();
+
+  /*
+   * The village's seven character sheets are not in the manifest — they are
+   * generated, all the same shape, and listed in tile-index.ts, which is where
+   * BootScene reads them from too. Loading them here as well means the editor
+   * can place a villager as readily as a barrel, without inventing a second
+   * place for them to be declared.
+   */
+  await Promise.all(ACTOR_SHEETS.map(async (name: string) => {
+    try {
+      actors.set(name, {
+        name,
+        image: await load(`${base}assets/actor-${name}.png`),
+        frameWidth: 16,
+        frameHeight: 24,
+      });
+    } catch (e) {
+      problems.push((e as Error).message);
+    }
+  }));
 
   for (const a of usable as Asset[]) {
     const img = images.get(a.file);
     if (!img) continue;
+
+    if (a.kind === 'sheet' && a.key.startsWith('actor-')) {
+      actors.set(a.key.slice('actor-'.length), {
+        name: a.key.slice('actor-'.length),
+        image: img,
+        frameWidth: a.frame.width,
+        frameHeight: a.frame.height,
+      });
+      continue;
+    }
 
     if (a.kind === 'sheet') {
       const sp = a.spacing ?? 0;
@@ -155,7 +205,36 @@ export async function loadAtlas(base = './'): Promise<Atlas> {
       props: grouped.get(name)!.sort((a, b) => a.asset.key.localeCompare(b.asset.key)),
     }));
 
-  return { props, sheets, categories, problems };
+  const villagers = NPCS.map((n) => ({ id: n.id, name: n.name, sprite: n.sprite }));
+  return { props, sheets, actors, villagers, categories, problems };
+}
+
+/** Row order on every actor sheet, and the order a world stores `facing` in. */
+export const FACINGS = ['down', 'left', 'right', 'up'] as const;
+
+/**
+ * Where a person's picture lands, in world pixels.
+ *
+ * Mirrors `WorldScene.spawnWorldNpcs`: the cell centre, lifted a quarter of a
+ * cell so they stand in it rather than on its bottom edge, with origin
+ * (0.5, 0.7). The lift and the origin are the game's, not the editor's — an
+ * editor that drew people a few pixels from where the game puts them would be
+ * wrong in exactly the way nobody notices until a villager is half inside a
+ * wall.
+ */
+export function npcBox(
+  e: ActorEntry,
+  p: { x: number; y: number },
+  tileSize: number,
+): PropBox {
+  const cx = p.x * tileSize + tileSize / 2;
+  const cy = p.y * tileSize + tileSize / 2 - Math.round(tileSize / 4);
+  return {
+    x: cx - e.frameWidth * 0.5,
+    y: cy - e.frameHeight * 0.7,
+    w: e.frameWidth,
+    h: e.frameHeight,
+  };
 }
 
 /* ───────────────────────── geometry ─────────────────────────

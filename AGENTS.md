@@ -86,7 +86,8 @@ An earlier draft of that page leaked the finding through an annotation and it wa
 removed on purpose.
 
 **Atmosphere must not become a leak channel.** A villager who says the wrong helpful
-thing destroys a case as thoroughly as printing the answer key. Every line in
+thing destroys a case as thoroughly as printing the answer key. This is why the
+world editor can place a villager but cannot write one a line — see §6. Every line in
 `src/content/npcs.ts` was written against this rule and must be re-checked against it
 whenever it changes. Before adding any text to any case, check it against that case's
 `INSTRUCTOR_NOTES.md`.
@@ -168,6 +169,12 @@ src/editor/       THE WORLD EDITOR. `npm run editor`. Not in the student build.
 See **docs/EDITOR.md** for the workflow, the file format and what the editor
 deliberately will not edit.
 
+The editor can place a person on a map and attach an **existing** villager's
+identity to them, which borrows that villager's already-approved lines. It has no
+field for writing a new line, and `WorldNpc` in `world.ts` has nowhere to keep
+one. That is §4, not scope: a tool that could type atmosphere into a world could
+leak a case. `npm run test:world` and `tests/editor.py` both assert the absence.
+
 ### The rule that keeps it modular
 
 **Adding content must never mean editing the engine.** A new village, a new character,
@@ -183,7 +190,7 @@ made once.
 
 | To add | Do this |
 |---|---|
-| **A character** | Append to `NPCS` in `src/content/npcs.ts`. For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
+| **A character** | Append to `NPCS` in `src/content/npcs.ts`. To stand an existing one somewhere else, place them in the editor and pick them from the **who** list — that borrows their approved lines rather than writing new ones.  For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
 | **A building** | A kit in `HOUSE_STYLES` (`tools/make-tiles.mjs`) + `npm run assets`, a row in `BUILDINGS` (`src/content/buildings.ts`), and a room under the same `id` in `interiors.ts`. The engine stamps the courses and derives the door; nothing in `src/game/` changes. |
 | **A tile** | Add a painter to `tools/make-tiles.mjs` and **append** it to `TILES` — never reorder, or every existing map scrambles. Run `npm run assets`. |
 | **A prop** (anything bigger than a tile) | A painter in `tools/make-harbour.mjs`, an entry in `PROPS` in `src/content/assets.ts` giving its size, origin, collision and depth, and one line in a scene's `PLACEMENTS`. Nothing in `src/game/` changes. |

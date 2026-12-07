@@ -15,7 +15,7 @@ import Phaser from 'phaser';
 import { TILE, TILE_SIZE } from '../../content/tile-index';
 import { HARBOUR as HTILE } from '../../content/harbour-index';
 import { placeById } from '../../content/places';
-import type { World, WorldProp } from '../../content/world';
+import type { World, WorldNpc, WorldProp } from '../../content/world';
 import { buildTerrain, type TerrainGrid } from '../systems/terrain';
 import { prop as propAsset } from '../../content/assets';
 import { parseMap, type ParsedMap, type LegendEntry } from '../systems/maps';
@@ -177,6 +177,15 @@ export class WorldScene extends Phaser.Scene {
       this.toggleView();
     });
     bus.on('view:toggle', () => this.toggleView());
+    // Zoom. Both the main row and the numeric keypad, and both the shifted and
+    // unshifted spellings, because "press plus" means four different key codes.
+    for (const k of ['PLUS', 'NUMPAD_ADD', 'EQUALS']) {
+      this.input.keyboard!.on(`keydown-${k}`, () => this.stepZoom(1));
+    }
+    for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) {
+      this.input.keyboard!.on(`keydown-${k}`, () => this.stepZoom(-1));
+    }
+    this.input.keyboard!.on('keydown-ZERO', () => this.resetZoom());
   }
 
   /** Open a place by name. Used by ?place=, and by the screenshot harness. */
@@ -229,23 +238,81 @@ export class WorldScene extends Phaser.Scene {
    * compromised on. The number is therefore chosen as the largest integer that
    * fits, never as a ratio.
    */
+  /**
+   * The camera distances available.
+   *
+   * Whole numbers, and then exact halves and quarters below 1. Nearest-
+   * neighbour at 1/2 or 1/4 drops every second or fourth pixel evenly, which
+   * stays crisp; an arbitrary fraction like 0.46 does not, and the whole look
+   * of this game is nearest-neighbour. The fractions exist because a 24 x 24
+   * village at 64 px is 1536 px square and will not fit any window at 1.
+   */
+  private static readonly ZOOMS = [0.25, 0.5, 1, 2, 3, 4];
+
+  /** A step the player has taken from the default, per view. Reset per place. */
+  private zoomStep: Record<'overview' | 'explore', number> = { overview: 0, explore: 0 };
+
   private zoomFor(mode: 'overview' | 'explore') {
     const { width, height } = this.scale.gameSize;
-    if (mode === 'overview') {
-      const span = Math.max(this.map?.width ?? 32, this.map?.height ?? 32) * this.T;
-      // leave a tile of air round the edge so the village sits in the window
-      return Math.max(1, Math.floor(Math.min(width, height - 64) / (span + this.T * 2)));
-    }
-    // A wider reference frame than the old 320x208, which was so tight that the
-    // player saw four houses and no context.
-    const base = Math.max(2, Math.floor(Math.min(width / 480, height / 320)));
-    // A room is a tenth the area of the village. At the village's zoom it sits in
-    // the middle of the window like a postage stamp, so a small map is allowed to
-    // come closer — up to 4x, past which the pixels are the subject.
+    const ladder = WorldScene.ZOOMS;
     const mapW = (this.map?.width ?? 32) * this.T;
     const mapH = (this.map?.height ?? 32) * this.T;
-    const fit = Math.floor(Math.min(width / mapW, (height - 120) / mapH));
-    return Math.min(4, Math.max(base, fit));
+
+    let want: number;
+    if (mode === 'overview') {
+      /*
+       * Fit the map to the window, both axes, and take the largest rung that
+       * does. This used to compare the longest side against the SHORTER window
+       * dimension minus a fixed 64, with two tiles of air added — which is
+       * three different conservatisms stacked, and at 64 px tiles they add up
+       * to a view much further out than it needs to be.
+       */
+      const fit = Math.min(width / mapW, height / mapH);
+      want = ladder.filter((z) => z <= fit).pop() ?? ladder[0];
+    } else {
+      /*
+       * Explore distance is a number of CELLS on screen, not a number of
+       * pixels. The old constants (480 x 320) were 30 x 20 cells at the
+       * village's 16 px and were never revisited when places brought their own
+       * resolution — so the 64 px quay opened at 3x, which is 192 screen pixels
+       * per cell and about ten cells across. Scaling the reference frame by the
+       * cell size keeps roughly the same amount of WORLD visible whatever the
+       * artwork's resolution.
+       */
+      const ideal = Math.max(1, Math.round(48 / this.T));
+      const room = Math.min(width / (24 * this.T), height / (15 * this.T));
+      const base = Math.min(ideal, ladder.filter((z) => z <= room).pop() ?? ladder[0]);
+      // A room is a tenth the area of the village and would sit in the middle of
+      // the window like a postage stamp, so a small map may come closer.
+      const fit = Math.floor(Math.min(width / mapW, (height - 120) / mapH));
+      want = Math.min(4, Math.max(base, fit));
+    }
+
+    const i = ladder.indexOf(want);
+    const at = i < 0 ? ladder.findIndex((z) => z >= want) : i;
+    const clamped = Math.max(0, Math.min(ladder.length - 1, at + this.zoomStep[mode]));
+    return ladder[clamped];
+  }
+
+  /**
+   * Step the camera in or out, and remember it for this view.
+   *
+   * Bound to + and - . The step is kept rather than the absolute zoom, so that
+   * resizing the window still re-fits sensibly and the preference survives it.
+   */
+  stepZoom(by: number) {
+    this.zoomStep[this.view] += by;
+    // Clamp the STEP too, so repeated presses past the end do not have to be
+    // pressed back the same number of times before anything happens.
+    const ladder = WorldScene.ZOOMS;
+    this.zoomStep[this.view] = Math.max(-ladder.length, Math.min(ladder.length, this.zoomStep[this.view]));
+    this.setView(this.view);
+  }
+
+  /** Back to whatever the place and the window say it should be. */
+  resetZoom() {
+    this.zoomStep = { overview: 0, explore: 0 };
+    this.setView(this.view);
   }
 
   /** Switch between seeing the whole village and walking about in it. */
@@ -263,6 +330,7 @@ export class WorldScene extends Phaser.Scene {
   /* ───────────────────────── loading a place ───────────────────────── */
 
   private loadPlace(id: string, tx: number, ty: number) {
+    if (this.place !== id) this.zoomStep = { overview: 0, explore: 0 };
     this.place = id;
     this.groundLayer.removeAll(true);
     this.objectLayer.removeAll(true);
@@ -477,6 +545,59 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.paintProps(scene.props);
+    this.spawnWorldNpcs(scene.npcs ?? []);
+  }
+
+  /**
+   * People placed by the editor, as opposed to the village's own cast.
+   *
+   * A person who names an existing villager becomes that villager — same name,
+   * same approved lines — standing somewhere else. A person who names nobody is
+   * scenery: they are drawn and they block their cell, and talking to them does
+   * nothing, because the only alternative would be for the editor to be able to
+   * put words in their mouth. See WorldNpc in src/content/world.ts and
+   * AGENTS.md §4.
+   */
+  private spawnWorldNpcs(people: readonly WorldNpc[]) {
+    for (const p of people) {
+      const known = p.npc ? NPCS.find((n) => n.id === p.npc) : undefined;
+      /*
+       * A sprite name that no sheet answers to would draw Phaser's green
+       * placeholder and then fail on the idle animation. A hand-written world
+       * file is the likely source, and skipping the person with a word about it
+       * beats a green square nobody can explain.
+       */
+      const sheet = `actor-${(known ?? { sprite: p.sprite }).sprite}`;
+      if (!this.textures.exists(sheet)) {
+        console.warn(`${sheet} is not a loaded actor sheet; skipping the person at ${p.x},${p.y}`);
+        continue;
+      }
+      const npc: Npc = known
+        ? { ...known, x: p.x, y: p.y, roam: p.roam ?? known.roam, interior: undefined }
+        : {
+          id: `anon-${p.x}-${p.y}`,
+          name: '',
+          sprite: p.sprite,
+          x: p.x,
+          y: p.y,
+          roam: p.roam ?? 0,
+          lines: [],
+        };
+      const sprite = this.add
+        .sprite(
+          p.x * this.T + this.T / 2,
+          p.y * this.T + this.T / 2 - this.lift(),
+          `actor-${npc.sprite}`,
+          0,
+        )
+        .setDepth(10 + p.y + 0.5)
+        .setOrigin(0.5, 0.7);
+      const actor: Actor = {
+        sprite, tx: p.x, ty: p.y, dir: p.facing ?? 'down', moving: false, npc,
+      };
+      this.playStand(actor);
+      this.npcs.push(actor);
+    }
   }
 
   /**
@@ -725,7 +846,10 @@ export class WorldScene extends Phaser.Scene {
     const { x, y } = this.facingTile();
 
     const npc = this.npcs.find((n) => n.tx === x && n.ty === y);
-    if (npc?.npc) {
+    // Somebody the editor placed without naming a villager has no approved lines,
+    // and an empty dialogue box is worse than no dialogue box. They are scenery:
+    // you can walk up to them and they stay quiet. See spawnWorldNpcs.
+    if (npc?.npc && npc.npc.lines.length) {
       // Turn to face whoever is being spoken to, which is free and is the
       // difference between a conversation and two people shouting past each other.
       npc.dir = this.player.dir === 'up' ? 'down'

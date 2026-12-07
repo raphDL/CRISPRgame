@@ -1,9 +1,12 @@
 {
+  "format": 1,
   "id": "village-24",
   "name": "New village 24x24",
   "tileset": "quay-tiles",
   "actor": "actor-quay",
   "tileSize": 64,
+  "width": 24,
+  "height": 24,
   "terrain": [
     "gggggggggggggggggggggggg",
     "gggggggggggggggggggggggg",
@@ -392,11 +395,39 @@
       "oy": 0.1
     }
   ],
+  "npcs": [
+    {
+      "sprite": "quay",
+      "x": 11,
+      "y": 16,
+      "facing": "left",
+      "npc": "midwife"
+    },
+    {
+      "sprite": "quay",
+      "x": 12,
+      "y": 14,
+      "facing": "down",
+      "npc": "fisher",
+      "roam": 2
+    },
+    {
+      "sprite": "quay",
+      "x": 8,
+      "y": 13,
+      "facing": "right",
+      "npc": "child",
+      "roam": 3
+    },
+    {
+      "sprite": "quay",
+      "x": 14,
+      "y": 17,
+      "facing": "up"
+    }
+  ],
   "spawn": {
     "x": 10,
     "y": 17
-  },
-  "format": 1,
-  "width": 24,
-  "height": 24
+  }
 }

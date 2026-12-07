@@ -20,18 +20,20 @@ emit it; see [Why it cannot reach students](#why-it-cannot-reach-students).
 2. **Paint** → pick a material swatch → drag on the map. `[` and `]` change the
    brush size.
 3. **Place** → pick an object in the library → click to put one down.
-4. **Select** → drag things about, `Ctrl/Cmd-D` to duplicate, `Delete` to remove.
-5. **Spawn** → click where the player should start.
-6. **Play-test** → the game opens in a second tab with your map in it.
-7. **Export** → downloads a `.json` file. That file is the map.
+4. **People** → the last section of the library. Same thing: pick, click.
+5. **Select** → drag things about, `Ctrl/Cmd-D` to duplicate, `Delete` to remove.
+6. **Spawn** → click where the player should start.
+7. **Play-test** → the game opens in a second tab with your map in it.
+8. **Export** → downloads a `.json` file. That file is the map.
 
 Your work is kept in the browser between visits without you doing anything. The
 export is what makes it a file you own.
 
 [`examples/example-village.json`](examples/example-village.json) is a 24 x 24
 village built exactly that way — coastline, three houses, a harbour with docks
-and boats, a market square, and a dozen decorations nudged off their cell
-centres. Open it with **Open** to take it apart.
+and boats, a market square, a dozen decorations nudged off their cell centres,
+and four people, three of whom are villagers who already exist. Open it with
+**Open** to take it apart.
 
 ![The same village running in the game](shots/example-village.png)
 
@@ -41,7 +43,7 @@ centres. Open it with **Open** to take it apart.
 
 | | | |
 |---|---|---|
-| **Select** | `V` | Click to pick, drag to move. Shift-click adds to the selection. Arrow keys nudge by a cell, shift-arrows by a quarter. |
+| **Select** | `V` | Click to pick, drag to move. Shift-click adds to the selection. Arrow keys nudge by a cell, shift-arrows by a quarter — people always by a whole cell. |
 | **Paint** | `B` | Drags paint terrain. One drag is one undo step, however many cells it crossed. |
 | **Place** | `P` | Click to put down whatever is chosen in the library. |
 | **Spawn** | | Click the cell the player should start on. The green cross. |
@@ -97,6 +99,64 @@ Categories are derived from the key, so new artwork lands somewhere sensible
 without anyone editing a table. Anything unrecognised goes to **Other**, which
 is visible and fixable rather than silently missing. The grouping rules are the
 `CATEGORIES` list at the top of `src/editor/atlas.ts`.
+
+---
+
+## People
+
+The **People** section at the foot of the library holds the character sheets —
+the same ones the game animates, so somebody placed here walks and faces the way
+the game makes them walk and face. Pick one, click a cell, and there they are.
+
+A person occupies **one whole cell** and no fraction of one. There is no nudge
+for them: they walk the grid, and anyone standing on half a cell would step back
+onto it the moment they moved. They block the cell they stand on.
+
+The inspector gives them three things:
+
+| | |
+|---|---|
+| **facing** | which way they are turned while standing still. |
+| **roam** | how many cells they will wander from where you put them. `0` keeps them still. |
+| **who** | *which existing villager they are* — chosen from a list. |
+
+### "Who" is a list, and will never be a text box
+
+Picking a villager from the **who** dropdown gives the person that villager's
+name, their appearance and **the lines already written for them** in
+`src/content/npcs.ts`. Picking nobody leaves them as scenery: they stand there,
+they block their cell, and talking to them does nothing.
+
+Those are the only two options, and there is deliberately no third one where you
+type a line of dialogue.
+
+Every line a villager speaks in this project was written against the withholding
+discipline in AGENTS.md §4 — what each case deliberately *does not* say. Case 001
+does not state the editor's activity window; it does not say the editor acts on
+more than one base; it never uses a certain word. A villager who mentioned any of
+those in passing would hand the student an answer they were supposed to work out,
+and nobody would notice, because it would read as atmosphere.
+
+So the editor can put a person on a map and say who they are. **It cannot give
+them a new thing to say.** To write dialogue, edit `src/content/npcs.ts`, where
+the note explaining what that case withholds is next to the lines.
+
+`npm run test:world` asserts that the world format has nowhere to keep a line of
+dialogue, and `tests/editor.py` asserts that the inspector has no text box for
+one. If either starts failing, read §4 before making it pass.
+
+### In the file
+
+```jsonc
+"npcs": [
+  { "sprite": "quay", "x": 10, "y": 5, "facing": "left" },
+  { "sprite": "quay", "x": 11, "y": 5, "npc": "bruun", "roam": 2 }
+]
+```
+
+`sprite` is an actor sheet name without the `actor-` prefix: four rows of six,
+down / left / right / up. `npc` is a villager's `id`. A sheet the game has not
+loaded is skipped with a warning rather than drawn as a green square.
 
 ---
 
@@ -169,9 +229,14 @@ is no conversion step: what you export is what the game loads.
     { "key": "q-house-gabled", "x": 8, "y": 4 },
     { "key": "q-lamp-small", "x": 6, "y": 5, "ox": 0.25, "oy": -0.5 }
   ],
+  "npcs": [
+    { "sprite": "quay", "x": 10, "y": 5, "facing": "left", "npc": "bruun" }
+  ],
   "spawn": { "x": 18, "y": 4 }
 }
 ```
+
+`npcs` is optional; a map without people simply has no key.
 
 ### Cells are not pixels
 
@@ -209,6 +274,22 @@ See AGENTS.md §2.
 
 Changes are **not** live: edit, press Play-test again, reload the game tab.
 
+### Zoom, in the game
+
+The game picks its own distance from the number of **cells** it wants on screen,
+not from a number of pixels — otherwise a 64 px map opens four times closer than
+a 16 px one, which is exactly what it used to do. If it is still not the distance
+you want:
+
+| | |
+|---|---|
+| `+` / `-` | step the zoom. 0.25x, 0.5x, 1x, 2x, 3x, 4x. |
+| `0` | back to the distance the game chose. |
+| `Tab` | the overview, the whole map at once, and back. |
+
+Every rung either magnifies by a whole number or divides by one, so nothing is
+ever resampled and the artwork stays sharp.
+
 ---
 
 ## Why it cannot reach students
@@ -229,15 +310,16 @@ server. It writes to `dist-editor/`, which is not what gets deployed.
 
 ## What it deliberately will not do
 
-No dialogue editing, no villager placement or scheduling, no scientific content,
-no scripting. Those live in `src/content/npcs.ts` and
-`src/content/investigation.ts` and they are the instructor's.
+No dialogue editing, no scheduling, no scientific content, no scripting. Those
+live in `src/content/npcs.ts` and `src/content/investigation.ts` and they are the
+instructor's.
 
-This is not squeamishness about scope. Every line of villager dialogue in this
-project was written against the withholding discipline in AGENTS.md §4 — what
-each case deliberately does not say — and a tool that let anyone type a new line
-into the world would be a tool that could leak a case's answer through
-atmosphere. The editor can place a barrel. It cannot give the barrel an opinion.
+It can place a person, and say which existing villager they are — see
+[People](#people). It cannot write them a line. That boundary is the whole of the
+restraint here, and it is not squeamishness about scope: a tool that let anyone
+type a new line into the world would be a tool that could leak a case's answer
+through atmosphere, which AGENTS.md §4 forbids. The editor can place a barrel. It
+cannot give the barrel an opinion.
 
 ---
 

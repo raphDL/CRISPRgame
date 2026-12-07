@@ -13,7 +13,10 @@
 
 import { buildTerrain, type TerrainGrid } from '../game/systems/terrain';
 import type { World } from '../content/world';
-import { propBox, type Atlas, type PropEntry } from './atlas';
+import { FACINGS, npcBox, propBox, type ActorEntry, type Atlas, type PropEntry } from './atlas';
+
+/** What is selected: a prop or a person, by index into its own list. */
+export interface Sel { k: 'p' | 'n'; i: number }
 
 export interface Camera {
   /** World pixel at the top-left of the viewport. */
@@ -25,8 +28,7 @@ export interface Camera {
 export interface Overlays {
   grid: boolean;
   collision: boolean;
-  /** Index into world.props, or -1. */
-  selected: number[];
+  selected: Sel[];
   /** A prop being dragged or about to be placed, drawn as a ghost. */
   ghost?: { key: string; x: number; y: number; ox?: number; oy?: number; frame?: number };
   /** Cells the pointer brush is over. */
@@ -83,10 +85,26 @@ export function draw(
   cam: Camera,
   ov: Overlays,
   grid: TerrainGrid | null,
+  /**
+   * Device pixels per CSS pixel.
+   *
+   * The canvas's backing store is this much bigger than the box it is shown
+   * in, so that the artwork is sharp on a retina screen. EVERYTHING ELSE here
+   * works in CSS pixels, including the camera and every pointer coordinate, so
+   * this is applied once as the base transform and never thought about again.
+   *
+   * Resetting the transform to the identity instead — which is what this did
+   * at first — draws the world at 1:1 into a backing store twice the size, so
+   * on a 2x display the map appears at half size in the top-left corner while
+   * the mouse still maps to where it ought to have been. That is not a
+   * rounding error, it is the whole picture in the wrong place.
+   */
+  dpr = 1,
 ) {
   const T = world.tileSize;
-  const { width: vw, height: vh } = ctx.canvas;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const vw = ctx.canvas.width / dpr;
+  const vh = ctx.canvas.height / dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, vw, vh);
   ctx.fillStyle = '#10151C';
   ctx.fillRect(0, 0, vw, vh);
@@ -136,7 +154,13 @@ export function draw(
     ctx.fillRect(0, 0, world.width * T, world.height * T);
   }
 
-  /* ── props, in the game's depth order ── */
+  /* ── props and people, together, in the game's depth order ──
+   *
+   * People sort at (row + 0.5), the same half-step the player gets, so a
+   * villager standing on the row a house occupies is drawn in front of its
+   * wall and behind the house on the row below. Sorting the two lists
+   * separately would put every person either in front of or behind every prop.
+   */
   const order = world.props
     .map((p, i) => ({ p, i, e: atlas.props.get(p.key) }))
     .filter((o) => o.e)
@@ -147,9 +171,23 @@ export function draw(
       return (a.p.y + a.e!.asset.depth) - (b.p.y + b.e!.asset.depth);
     });
 
-  for (const { p, e } of order) {
-    drawProp(ctx, e!, p, T, 1);
-  }
+  const people = (world.npcs ?? [])
+    .map((n, i) => ({ n, i, e: atlas.actors.get(n.sprite) }))
+    .filter((o) => o.e);
+
+  type Drawable = { sort: number; go: () => void };
+  const queue: Drawable[] = [
+    ...order.map(({ p, e }) => ({
+      sort: e!.asset.ground ? -1e6 : p.y + e!.asset.depth,
+      go: () => drawProp(ctx, e!, p, T, 1),
+    })),
+    ...people.map(({ n, e }) => ({
+      sort: n.y + 0.5,
+      go: () => drawNpc(ctx, e!, n, T, 1),
+    })),
+  ];
+  queue.sort((a, b) => a.sort - b.sort);
+  for (const d of queue) d.go();
 
   /* ── overlays ── */
   if (ov.collision) {
@@ -197,21 +235,33 @@ export function draw(
   }
 
   if (ov.ghost) {
-    const e = atlas.props.get(ov.ghost.key);
-    if (e) drawProp(ctx, e, ov.ghost, T, 0.55);
+    const pe = atlas.props.get(ov.ghost.key);
+    if (pe) drawProp(ctx, pe, ov.ghost, T, 0.55);
+    else {
+      const ae = atlas.actors.get(ov.ghost.key);
+      if (ae) drawNpc(ctx, ae, ov.ghost, T, 0.55);
+    }
   }
 
-  for (const i of ov.selected) {
-    const p = world.props[i];
-    const e = p && atlas.props.get(p.key);
-    if (!e) continue;
-    const b = propBox(e, p, T);
+  for (const sel of ov.selected) {
+    const thing = sel.k === 'p' ? world.props[sel.i] : (world.npcs ?? [])[sel.i];
+    if (!thing) continue;
+    const b = sel.k === 'p'
+      ? (() => {
+        const e = atlas.props.get((thing as { key: string }).key);
+        return e ? propBox(e, thing, T) : null;
+      })()
+      : (() => {
+        const e = atlas.actors.get((thing as { sprite: string }).sprite);
+        return e ? npcBox(e, thing, T) : null;
+      })();
+    if (!b) continue;
     ctx.strokeStyle = SELECT;
     ctx.lineWidth = 2 / cam.zoom;
     ctx.strokeRect(b.x, b.y, b.w, b.h);
     // the cell it belongs to, which is not always under the picture
     ctx.strokeStyle = 'rgba(88,200,255,0.55)';
-    ctx.strokeRect(p.x * T, p.y * T, T, T);
+    ctx.strokeRect(thing.x * T, thing.y * T, T, T);
   }
 
   /* ── the spawn ── */
@@ -227,6 +277,25 @@ export function draw(
   ctx.lineTo(sx + T * 0.5, sy + T * 0.7);
   ctx.stroke();
 
+  ctx.restore();
+}
+
+function drawNpc(
+  ctx: CanvasRenderingContext2D,
+  e: ActorEntry,
+  p: { x: number; y: number; facing?: string },
+  T: number,
+  alpha: number,
+) {
+  const b = npcBox(e, p, T);
+  const row = Math.max(0, FACINGS.indexOf((p.facing ?? 'down') as typeof FACINGS[number]));
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(
+    e.image,
+    (row * 6) % 6 * e.frameWidth, row * e.frameHeight, e.frameWidth, e.frameHeight,
+    b.x, b.y, b.w, b.h,
+  );
   ctx.restore();
 }
 
@@ -259,16 +328,21 @@ function drawProp(
  * is aiming at: you click the roof of a house, not the cell its door is on.
  * Reverse draw order so the thing in front is the thing you get.
  */
-export function pickProp(world: World, atlas: Atlas, wx: number, wy: number): number {
+export function pickAt(world: World, atlas: Atlas, wx: number, wy: number): Sel | null {
   const T = world.tileSize;
-  const order = world.props
-    .map((p, i) => ({ p, i, e: atlas.props.get(p.key) }))
-    .filter((o) => o.e)
-    .sort((a, b) => (a.p.y + a.e!.asset.depth) - (b.p.y + b.e!.asset.depth));
-  for (let k = order.length - 1; k >= 0; k -= 1) {
-    const { p, i, e } = order[k];
-    const b = propBox(e!, p, T);
-    if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) return i;
+  const hits: Array<{ sort: number; sel: Sel; b: ReturnType<typeof propBox> }> = [];
+  world.props.forEach((p, i) => {
+    const e = atlas.props.get(p.key);
+    if (e) hits.push({ sort: p.y + e.asset.depth, sel: { k: 'p', i }, b: propBox(e, p, T) });
+  });
+  (world.npcs ?? []).forEach((n, i) => {
+    const e = atlas.actors.get(n.sprite);
+    if (e) hits.push({ sort: n.y + 0.5, sel: { k: 'n', i }, b: npcBox(e, n, T) });
+  });
+  hits.sort((a, b) => a.sort - b.sort);
+  for (let k = hits.length - 1; k >= 0; k -= 1) {
+    const { b, sel } = hits[k];
+    if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) return sel;
   }
-  return -1;
+  return null;
 }

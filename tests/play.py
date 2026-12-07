@@ -146,6 +146,36 @@ try:
     b.js("__w.setView('explore');", settle=0.6)
     check("and it goes back", b.js("return __w.cameras.main.zoom;")==explore)
 
+    # the zoom ladder
+    #
+    # Explore used to be derived from a pixel budget written when every map was
+    # 16 px to the cell, so the 64 px quay opened three times too close. The
+    # reference frame is now a number of CELLS, and + and - step a ladder of
+    # clean zooms. Clean, because a fractional one resamples every tile.
+    def zoom():
+        return b.js("return __w.cameras.main.zoom;")
+
+    def cells():
+        return b.js("""const c=__w.cameras.main;
+                       return [Math.round(c.width/(c.zoom*__w.T)),
+                               Math.round(c.height/(c.zoom*__w.T))];""")
+
+    wide = cells()
+    check("explore frames a sane number of CELLS, whatever the cell size is",
+          16 <= wide[0] <= 48 and 9 <= wide[1] <= 28, wide)
+    b.js("__w.stepZoom(1);", settle=0.4)
+    closer = zoom()
+    check("+ zooms in", closer > explore, [explore, closer])
+    b.js("__w.stepZoom(-1); __w.stepZoom(-1);", settle=0.4)
+    check("- zooms out", zoom() < explore, [explore, zoom()])
+    check("every rung of the ladder leaves the pixels unresampled",
+          b.js("""const z=__w.cameras.main.zoom;
+                  return z >= 1 ? Number.isInteger(z) : Number.isInteger(1/z);"""),
+          zoom())
+    b.js("__w.resetZoom();", settle=0.4)
+    check("and 0 puts it back where it started", zoom()==explore, [explore, zoom()])
+
+
     # Every building is drawn from its own kit, so no two share a wall tile. This is
     # the assertion that stops the village sliding back into a terrace of clones.
     shared = b.js("""
@@ -285,6 +315,45 @@ try:
           b.js("__w.visit('village'); return __w.T;")==16)
     check("and the rejected prototype is still there to compare against",
           b.js("__w.visit('harbour'); return __w.T;")==32)
+    # people the editor placed
+    #
+    # A person who names an existing villager becomes that villager, with their
+    # name and their already-approved lines. A person who names nobody is
+    # scenery and has nothing to say — the alternative would be a tool that can
+    # put new words in a villager's mouth. AGENTS.md section 4.
+    b.goto("http://localhost:5173/editor.html", settle=4.0)
+    first = b.js("return __ed.atlas.villagers[0].id;")
+    sprite = b.js("return __ed.world.actor.replace(/^actor-/, '');")
+    b.js(f"__ed.world.id = 'draft';"
+         f"__ed.placePerson({sprite!r}, 10, 5);"
+         f"__ed.placePerson({sprite!r}, 11, 5);"
+         f"__ed.doc.edit('who', w => {{ w.npcs[1].npc = {first!r};"
+         f" w.npcs[0].facing = 'left';"
+         # Pinned, because borrowing a villager's identity borrows their roaming
+         # too, and a test that asserts where somebody is standing cannot also
+         # let them walk off.
+         f" w.npcs[0].roam = 0; w.npcs[1].roam = 0; }});")
+    check("the editor hands over a world the game accepts, people and all",
+          b.js("return __ed.stageForPlaytest();")==[])
+
+    b.goto("http://localhost:5173/?place=draft", settle=3.5)
+    check("the game draws the people the editor placed", b.js("return __w.npcs.length;")==2)
+    check("they stand on the cells they were given",
+          b.js("return __w.npcs.map(n => [n.tx, n.ty]);")==[[10, 5], [11, 5]])
+    check("and face the way they were pointed", b.js("return __w.npcs[0].dir;")=="left")
+    check("a person blocks their cell, so you cannot walk through one",
+          b.js("return __w.canStand(10, 5);") is False)
+    check("one who names a villager borrows that villager's name AND their lines",
+          b.js("""const n=__w.npcs[1].npc;
+                  return [n.name.length > 0, n.lines.length > 0];""")==[True, True])
+    check("one who names nobody has no name and NOTHING to say",
+          b.js("return [__w.npcs[0].npc.name, __w.npcs[0].npc.lines.length];")==["", 0])
+    check("but the roaming set in the editor overrides the villager's own",
+          b.js("return __w.npcs.map(n => n.npc.roam);")==[0, 0])
+    check("no console errors with people on the map", not b.errors, b.errors[:3])
+    b.js("localStorage.removeItem('saltwater.playtest');")
+
+    b.goto("http://localhost:5173/?place=quay", settle=3.5)
     b.js("__w.visit('quay');", settle=1.0)
     check("no console errors in the quay", not b.errors, b.errors[:2])
 finally:

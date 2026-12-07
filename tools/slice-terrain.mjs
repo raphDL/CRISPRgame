@@ -331,7 +331,10 @@ for (const [name] of FRINGED) {
  * side of every frame, which reads in motion as a flicker at the character's
  * shoulder.
  *
- * Sheet row order is back, left, right, front.
+ * Sheet row order is back, RIGHT, LEFT, front — checked by rendering the rows
+ * at 6x and looking at which way the nose points, after a first pass guessed
+ * left-then-right from the row order and shipped a character who faced the way
+ * she had just come from.
  */
 const SHEET_ROWS = [
   { y: 664, h: 82, cols: [[240, 39], [289, 39], [337, 39]] },
@@ -340,7 +343,7 @@ const SHEET_ROWS = [
   { y: 909, h: 84, cols: [[234, 43], [283, 43], [332, 43]] },
 ];
 /** sheet row index for each engine row: down, left, right, up */
-const FACING = [3, 1, 2, 0];
+const FACING = [3, 2, 1, 0];
 /** pose index for each of the six frames: four walk, then two idle */
 const POSES = [0, 1, 2, 1, 1, 1];
 

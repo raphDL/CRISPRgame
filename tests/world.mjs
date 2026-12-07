@@ -117,6 +117,57 @@ check('shrinking drops the objects that fell outside rather than piling them on 
   shrunk.props.every((p) => p.x < 6 && p.y < 6));
 check('and pulls the spawn back inside', shrunk.spawn.x < 6 && shrunk.spawn.y < 6);
 
+/* ── people ──
+ *
+ * What is asserted here is the shape of a person and the fact that the format
+ * has nowhere to put a line of dialogue. The second one is the point: if a
+ * future change adds a `lines` or `says` field to WorldNpc, the last check
+ * below fails and somebody has to read AGENTS.md §4 before carrying on.
+ */
+
+const peopled = () => {
+  const w = base();
+  w.npcs = [{ sprite: 'quay', x: 4, y: 5, facing: 'left' }];
+  return w;
+};
+const brokenPerson = (fn) => { const w = peopled(); fn(w); return validateWorld(w); };
+
+check('a world with people in it is valid', validateWorld(peopled()).length === 0);
+check('a person with no sprite is caught',
+  brokenPerson((w) => { w.npcs[0].sprite = ''; }).length > 0);
+check('a person on half a cell is caught — people walk the grid',
+  brokenPerson((w) => { w.npcs[0].x = 4.5; }).length > 0);
+check('a person off the edge of the map is caught',
+  brokenPerson((w) => { w.npcs[0].y = w.height + 2; }).length > 0);
+check('a facing that is not a direction is caught',
+  brokenPerson((w) => { w.npcs[0].facing = 'sideways'; }).length > 0);
+check('npcs that are not an array at all are caught',
+  brokenPerson((w) => { w.npcs = 'bruun'; }).length > 0);
+check('people survive a JSON round trip',
+  (() => {
+    const t = worldFromJson(worldToJson(peopled()));
+    return 'world' in t && JSON.stringify(t.world.npcs) === JSON.stringify(peopled().npcs);
+  })());
+check('shrinking a map drops the people who fell outside',
+  (() => {
+    const w = peopled();
+    w.npcs.push({ sprite: 'quay', x: 18, y: 9 });
+    return resizeWorld(w, 6, 6, 'g').npcs.length === 1;
+  })());
+check('a person can name an existing villager and borrow their approved lines',
+  (() => {
+    const w = peopled();
+    w.npcs[0].npc = 'bruun';
+    return validateWorld(w).length === 0;
+  })());
+check('the format has NOWHERE to write a line of dialogue — AGENTS.md §4',
+  (() => {
+    const src = readFileSync(join(root, 'src/content/world.ts'), 'utf8');
+    const iface = src.slice(src.indexOf('interface WorldNpc'));
+    const body = iface.slice(0, iface.indexOf('\n}'));
+    return !/\b(lines|says|dialogue|text|speech)\s*\??:/.test(body);
+  })());
+
 check('asWorld derives the size when a hand-written file does not give one',
   (() => {
     const w = asWorld({

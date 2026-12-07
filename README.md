@@ -47,8 +47,11 @@ npm run editor     # a visual world editor, at /editor.html
 ```
 
 Paint terrain, place objects from the asset manifest, nudge decorations off the
-grid, and play-test the result in the real game. Maps are plain JSON in one
-format that both the editor and the game read. **The editor is not in the
+grid, stand villagers about the place, and play-test the result in the real game.
+Maps are plain JSON in one format that both the editor and the game read. The
+editor can say *which* villager somebody is; it has no box for writing them a
+line, because dialogue is written against the withholding discipline in
+AGENTS.md §4 and belongs in `src/content/npcs.ts`. **The editor is not in the
 student build** — `npm run build` emits `index.html` only, and the test suite
 asserts it.
 
@@ -58,6 +61,9 @@ Full workflow: **[docs/EDITOR.md](docs/EDITOR.md)**.
 
 Arrow keys or **WASD** to walk; **click** anywhere to walk there. **E** or **space** to
 speak to whoever you are facing, and to open a door you are standing at.
+
+**Tab** switches between the working distance and an overview of the whole map;
+**+** and **-** step the zoom and **0** resets it.
 
 **L** opens the portable laboratory. **N** opens the notebook. **Esc** closes whatever
 is open.

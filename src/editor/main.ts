@@ -19,11 +19,12 @@ import './editor.css';
 import { QUAY_PLACE, PLAYTEST_KEY } from '../content/places';
 import {
   asWorld, cloneWorld, emptyWorld, resizeWorld, validateWorld, worldFromJson, worldToJson,
-  type World, type WorldProp,
+  type World, type WorldNpc, type WorldProp,
 } from '../content/world';
-import { loadAtlas, type Atlas, type PropEntry } from './atlas';
+import { FACINGS, loadAtlas, type Atlas, type PropEntry } from './atlas';
 import {
-  draw, fitCamera, pickProp, terrainOf, toWorld, type Camera, type Overlays,
+  draw, fitCamera, pickAt, terrainOf, toWorld,
+  type Camera, type Overlays, type Sel,
 } from './render';
 import { Doc, readDraft } from './state';
 
@@ -42,8 +43,26 @@ let cam: Camera = { x: 0, y: 0, zoom: 1 };
 let tool: Tool = 'select';
 let material = '';
 let libraryKey = '';
+/** Whether the library selection is a prop or a person. */
+let libraryKind: 'p' | 'n' = 'p';
 let brush = 1;
-let selected: number[] = [];
+let selected: Sel[] = [];
+
+/*
+ * Props and people live in two lists, so a selection has to say which. The
+ * alternative — one list of everything, with a type tag — would mean the world
+ * file carried people inside `props`, and then anything reading props has to
+ * know about dialogue. Two lists in the file, one notion of "selected" in the
+ * tool.
+ */
+const listOf = (w: World, k: 'p' | 'n'): Array<WorldProp | WorldNpc> => {
+  if (k === 'p') return w.props;
+  if (!w.npcs) w.npcs = [];
+  return w.npcs;
+};
+const entityAt = (w: World, sel: Sel) => listOf(w, sel.k)[sel.i] as
+  (WorldProp & WorldNpc) | undefined;
+const sameSel = (a: Sel, b: Sel) => a.k === b.k && a.i === b.i;
 let hoverCell: [number, number] | null = null;
 let terrainError: string | null = null;
 
@@ -94,7 +113,13 @@ async function boot() {
     get world() { return doc.world; },
     get atlas() { return atlas; },
     get selected() { return selected; },
-    set selected(v: number[]) { selected = v; refreshChrome(); requestRender(); },
+    // A bare number means "the prop at this index", which is what a test that
+    // only cares about objects wants to write.
+    set selected(v: Array<Sel | number>) {
+      selected = v.map((s2) => (typeof s2 === 'number' ? { k: 'p' as const, i: s2 } : s2));
+      refreshChrome();
+      requestRender();
+    },
     get tool() { return tool; },
     get camera() { return cam; },
     setTool,
@@ -106,14 +131,22 @@ async function boot() {
       for (const c of cells) paintAt(c);
       endStroke();
     },
+    placePerson(sprite: string, x: number, y: number) {
+      libraryKey = sprite;
+      libraryKind = 'n';
+      placeAt((x + 0.5) * doc.world.tileSize, (y + 0.5) * doc.world.tileSize);
+    },
     place(key: string, x: number, y: number) {
       libraryKey = key;
+      libraryKind = 'p';
       // the middle of the cell, as a click would be
       placeAt((x + 0.5) * doc.world.tileSize, (y + 0.5) * doc.world.tileSize);
     },
     deleteSelection,
     duplicateSelection,
     exportText: () => worldToJson(doc.world),
+    /** What is under a point, in world pixels — the hit test the canvas uses. */
+    pickAt: (wx: number, wy: number) => pickAt(doc.world, atlas, wx, wy),
     importText: importJson,
     newWorldOfSize(size: number) {
       const src = QUAY_PLACE;
@@ -170,23 +203,26 @@ function requestRender() {
     overlays.selected = selected;
     overlays.brush = tool === 'paint' && hoverCell ? brushCells(hoverCell) : undefined;
     overlays.ghost = tool === 'place' && libraryKey && hoverCell
-      ? { key: libraryKey, ...snapTo(hoverCell) }
+      ? (libraryKind === 'n'
+        ? { key: libraryKey, x: hoverCell[0], y: hoverCell[1] }
+        : { key: libraryKey, ...snapTo(hoverCell) })
       : undefined;
-    draw(ctx, doc.world, atlas, cam, overlays, grid);
+    draw(ctx, doc.world, atlas, cam, overlays, grid, dpr);
     updateStatus();
   });
 }
 
+let dpr = 1;
+
 function resize() {
   const r = canvas.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // The camera works in CSS pixels; the backing store is the only thing that
-  // knows about device pixels, and it is handled entirely by the transform
-  // above. Mixing the two is how an editor ends up clicking in the wrong place
-  // on a retina screen.
+  // The camera and every pointer coordinate are in CSS pixels. `dpr` is handed
+  // to draw() and applied there as the base transform; nothing else in the
+  // editor knows about device pixels. Mixing the two is how an editor ends up
+  // drawing in one place and clicking in another on a retina screen.
   requestRender();
 }
 
@@ -259,7 +295,11 @@ function buildMaterials() {
 
 function thumbnail(e: PropEntry, box = 54): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  const k = Math.min(box / e.frameWidth, box / e.frameHeight, 1);
+  // Downscale freely, but only ever magnify by a whole number: the 16 px
+  // village characters are a quarter of the thumbnail box, and at 2.25x they
+  // would be a blur of a person rather than a small person.
+  const fit = Math.min(box / e.frameWidth, box / e.frameHeight);
+  const k = fit >= 2 ? Math.floor(fit) : Math.min(fit, 1);
   c.width = Math.max(1, Math.round(e.frameWidth * k));
   c.height = Math.max(1, Math.round(e.frameHeight * k));
   const cc = c.getContext('2d')!;
@@ -294,6 +334,7 @@ function buildLibrary() {
       b.append(label);
       b.addEventListener('click', () => {
         libraryKey = e.asset.key;
+        libraryKind = 'p';
         setTool('place');
         buildLibrary();
       });
@@ -302,6 +343,46 @@ function buildLibrary() {
     sec.append(tiles);
     host.append(sec);
   }
+  /*
+   * People come last because they are not scenery. They are drawn from the same
+   * actor sheets the game animates, so a villager placed here walks and faces
+   * the way the game makes them walk and face — the editor is not inventing a
+   * second kind of person.
+   */
+  const people = [...atlas.actors.values()]
+    .filter((a) => !q || a.name.toLowerCase().includes(q))
+    .sort((a, b2) => a.name.localeCompare(b2.name));
+  if (people.length) {
+    const sec = document.createElement('div');
+    sec.className = 'cat';
+    const h = document.createElement('h3');
+    h.textContent = `People (${people.length})`;
+    sec.append(h);
+    const tiles = document.createElement('div');
+    tiles.className = 'tiles';
+    for (const a of people) {
+      const b = document.createElement('button');
+      b.className = `tile${a.name === libraryKey && libraryKind === 'n' ? ' on' : ''}`;
+      b.title = `${a.name}\n${a.frameWidth}x${a.frameHeight}px per frame`
+        + '\nstands on one cell; blocks nothing';
+      b.append(thumbnail({
+        image: a.image, frameWidth: a.frameWidth, frameHeight: a.frameHeight,
+      } as PropEntry));
+      const label = document.createElement('span');
+      label.textContent = a.name;
+      b.append(label);
+      b.addEventListener('click', () => {
+        libraryKey = a.name;
+        libraryKind = 'n';
+        setTool('place');
+        buildLibrary();
+      });
+      tiles.append(b);
+    }
+    sec.append(tiles);
+    host.append(sec);
+  }
+
   if (!host.childElementCount) {
     const p = document.createElement('p');
     p.className = 'dim';
@@ -361,37 +442,47 @@ function buildInspector() {
   }
   if (selected.length > 1) {
     const p = document.createElement('p');
-    p.textContent = `${selected.length} objects selected.`;
+    p.textContent = `${selected.length} selected.`;
     host.append(p, actions());
     return;
   }
-  const i = selected[0];
-  const p = doc.world.props[i];
-  if (!p) return;
-  const e = atlas.props.get(p.key);
+  const sel = selected[0];
+  const thing = entityAt(doc.world, sel);
+  if (!thing) return;
 
   const key = document.createElement('div');
   key.className = 'key';
-  key.textContent = p.key;
+  key.textContent = sel.k === 'n' ? `person · ${thing.sprite}` : thing.key;
   host.append(key);
 
   host.append(
-    field('cell x', numberInput(p.x, 1, (v) => patch(i, { x: Math.round(v) }))),
-    field('cell y', numberInput(p.y, 1, (v) => patch(i, { y: Math.round(v) }))),
-    field('nudge x', numberInput(p.ox ?? 0, 0.25, (v) => patch(i, { ox: v }))),
-    field('nudge y', numberInput(p.oy ?? 0, 0.25, (v) => patch(i, { oy: v }))),
+    field('cell x', numberInput(thing.x, 1, (v) => patch(sel, { x: Math.round(v) }))),
+    field('cell y', numberInput(thing.y, 1, (v) => patch(sel, { y: Math.round(v) }))),
   );
 
+  if (sel.k === 'n') {
+    buildPersonFields(host, sel, thing as WorldNpc);
+  } else {
+    buildPropFields(host, sel, thing as WorldProp);
+  }
+  host.append(actions());
+}
+
+function buildPropFields(host: HTMLElement, sel: Sel, p: WorldProp) {
+  const e = atlas.props.get(p.key);
+  host.append(
+    field('nudge x', numberInput(p.ox ?? 0, 0.25, (v) => patch(sel, { ox: v }))),
+    field('nudge y', numberInput(p.oy ?? 0, 0.25, (v) => patch(sel, { oy: v }))),
+  );
   if (e && e.frames > 1) {
-    host.append(field('frame', numberInput(p.frame ?? 0, 1, (v) => patch(i, {
+    host.append(field('frame', numberInput(p.frame ?? 0, 1, (v) => patch(sel, {
       frame: Math.max(0, Math.min(e.frames - 1, Math.round(v))),
     }))));
   }
-
   const flip = document.createElement('input');
   flip.type = 'checkbox';
   flip.checked = !!p.flip;
-  flip.addEventListener('change', () => patch(i, { flip: flip.checked || undefined }));
+  flip.addEventListener('change', () => patch(sel, { flip: flip.checked || undefined }));
   host.append(field('flip', flip));
 
   if (e) {
@@ -403,7 +494,61 @@ function buildInspector() {
       + ` · depth ${e.asset.depth}${e.asset.ground ? ' · walk-on' : ''}`;
     host.append(note);
   }
-  host.append(actions());
+}
+
+function buildPersonFields(host: HTMLElement, sel: Sel, n: WorldNpc) {
+  const facing = document.createElement('select');
+  for (const f of FACINGS) {
+    const o = document.createElement('option');
+    o.value = f;
+    o.textContent = f;
+    o.selected = (n.facing ?? 'down') === f;
+    facing.append(o);
+  }
+  facing.addEventListener('change', () => patch(sel, { facing: facing.value as WorldNpc['facing'] }));
+  host.append(field('facing', facing));
+
+  host.append(field('roam', numberInput(n.roam ?? 0, 1, (v) => patch(sel, {
+    roam: Math.max(0, Math.round(v)) || undefined,
+  }))));
+
+  /*
+   * Who they are — chosen from the villagers that already exist, never typed.
+   *
+   * Attaching an id borrows that villager's name and their APPROVED lines.
+   * There is no box here to write a new line in, and there will not be: see
+   * WorldNpc in src/content/world.ts and AGENTS.md §4.
+   */
+  const who = document.createElement('select');
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = '— nobody (scenery) —';
+  none.selected = !n.npc;
+  who.append(none);
+  for (const v of atlas.villagers) {
+    const o = document.createElement('option');
+    o.value = v.id;
+    o.textContent = v.name || v.id;
+    o.selected = n.npc === v.id;
+    who.append(o);
+  }
+  who.addEventListener('change', () => {
+    const id = who.value || undefined;
+    const v = atlas.villagers.find((x) => x.id === id);
+    // Taking somebody's identity takes their appearance with it, which is what
+    // anyone picking "Mother Bruun" from a list means by it.
+    patch(sel, { npc: id, ...(v ? { sprite: v.sprite } : {}) });
+  });
+  host.append(field('who', who));
+
+  const note = document.createElement('p');
+  note.className = 'note';
+  const theirName = atlas.villagers.find((v) => v.id === n.npc)?.name ?? n.npc;
+  note.textContent = n.npc
+    ? `Speaks the lines already written for ${theirName} in src/content/npcs.ts.`
+    : 'Scenery. Stands there and says nothing. Dialogue is written in '
+      + 'src/content/npcs.ts, not here.';
+  host.append(note);
 }
 
 function actions(): HTMLElement {
@@ -419,7 +564,10 @@ function actions(): HTMLElement {
     mk('Duplicate', duplicateSelection),
     mk('Delete', deleteSelection),
     mk('Flip', () => doc.edit('flip', (w) => {
-      for (const i of selected) w.props[i].flip = !w.props[i].flip || undefined;
+      for (const sel of selected) {
+        if (sel.k !== 'p') continue;
+        w.props[sel.i].flip = !w.props[sel.i].flip || undefined;
+      }
     })),
   );
   return d;
@@ -452,7 +600,9 @@ function buildWorldProps() {
 
   const note = document.createElement('p');
   note.className = 'note';
-  note.textContent = `${w.props.length} object(s) · tileset "${w.tileset}" · actor "${w.actor}"`
+  note.textContent = `${w.props.length} object(s)`
+    + `${w.npcs?.length ? ` · ${w.npcs.length} person(s)` : ''}`
+    + ` · tileset "${w.tileset}" · actor "${w.actor}"`
     + ` · spawn ${w.spawn.x},${w.spawn.y}`;
   host.append(note);
 
@@ -514,14 +664,18 @@ function updateStatus() {
 
 /* ───────────────────────── editing ───────────────────────── */
 
-function patch(i: number, change: Partial<WorldProp>) {
-  doc.edit('edit prop', (w) => { Object.assign(w.props[i], change); });
+function patch(sel: Sel, change: Partial<WorldProp & WorldNpc>) {
+  doc.edit('edit', (w) => { Object.assign(listOf(w, sel.k)[sel.i], change); });
 }
 
 function deleteSelection() {
   if (!selected.length) return;
-  const gone = new Set(selected);
-  doc.edit('delete', (w) => { w.props = w.props.filter((_, i) => !gone.has(i)); });
+  const goneP = new Set(selected.filter((s) => s.k === 'p').map((s) => s.i));
+  const goneN = new Set(selected.filter((s) => s.k === 'n').map((s) => s.i));
+  doc.edit('delete', (w) => {
+    if (goneP.size) w.props = w.props.filter((_, i) => !goneP.has(i));
+    if (goneN.size && w.npcs) w.npcs = w.npcs.filter((_, i) => !goneN.has(i));
+  });
   selected = [];
   refreshChrome();
   requestRender();
@@ -529,14 +683,24 @@ function deleteSelection() {
 
 function duplicateSelection() {
   if (!selected.length) return;
-  const copies = selected.map((i) => doc.world.props[i]).filter(Boolean);
+  const copies = selected
+    .map((sel) => ({ sel, src: entityAt(doc.world, sel) }))
+    .filter((c) => c.src);
   doc.edit('duplicate', (w) => {
-    for (const p of copies) w.props.push({ ...p, x: p.x + 1, y: p.y + 1 });
+    for (const c of copies) {
+      listOf(w, c.sel.k).push({ ...c.src!, x: c.src!.x + 1, y: c.src!.y + 1 });
+    }
   });
   // Select the copies, so the next drag moves what was just made rather than
   // the original underneath it.
-  const n = doc.world.props.length;
-  selected = copies.map((_, k) => n - copies.length + k);
+  const added: Sel[] = [];
+  let np = doc.world.props.length - copies.filter((c) => c.sel.k === 'p').length;
+  let nn = (doc.world.npcs ?? []).length - copies.filter((c) => c.sel.k === 'n').length;
+  for (const c of copies) {
+    if (c.sel.k === 'p') { added.push({ k: 'p', i: np }); np += 1; }
+    else { added.push({ k: 'n', i: nn }); nn += 1; }
+  }
+  selected = added;
   refreshChrome();
   requestRender();
 }
@@ -629,16 +793,26 @@ function placeAt(wx: number, wy: number) {
   if (!libraryKey) return;
   const s = snapPoint(wx, wy);
   if (s.x < 0 || s.y < 0 || s.x >= doc.world.width || s.y >= doc.world.height) return;
-  doc.edit('place', (w) => {
-    w.props.push({
-      key: libraryKey,
-      x: s.x,
-      y: s.y,
-      ...(s.ox ? { ox: s.ox } : {}),
-      ...(s.oy ? { oy: s.oy } : {}),
+  if (libraryKind === 'n') {
+    // People stand ON a cell. No sub-cell nudge: they walk the grid, and a
+    // villager half a cell off it would step back onto the grid the moment
+    // they moved.
+    doc.edit('place person', (w) => {
+      listOf(w, 'n').push({ sprite: libraryKey, x: s.x, y: s.y, facing: 'down' } as WorldNpc);
     });
-  });
-  selected = [doc.world.props.length - 1];
+    selected = [{ k: 'n', i: (doc.world.npcs ?? []).length - 1 }];
+  } else {
+    doc.edit('place', (w) => {
+      w.props.push({
+        key: libraryKey,
+        x: s.x,
+        y: s.y,
+        ...(s.ox ? { ox: s.ox } : {}),
+        ...(s.oy ? { oy: s.oy } : {}),
+      });
+    });
+    selected = [{ k: 'p', i: doc.world.props.length - 1 }];
+  }
   refreshChrome();
   requestRender();
 }
@@ -649,7 +823,7 @@ let drag: null | {
   mode: 'pan' | 'move' | 'paint';
   sx: number; sy: number;
   camx: number; camy: number;
-  base?: Array<{ i: number; x: number; y: number; ox: number; oy: number }>;
+  base?: Array<{ sel: Sel; x: number; y: number; ox: number; oy: number }>;
   moved: boolean;
 } = null;
 let spaceDown = false;
@@ -698,16 +872,17 @@ function onDown(ev: PointerEvent) {
   }
 
   // select
-  const hit = pickProp(doc.world, atlas, wx, wy);
-  if (hit < 0) {
+  const hit = pickAt(doc.world, atlas, wx, wy);
+  if (!hit) {
     if (!ev.shiftKey) selected = [];
     refreshChrome();
     requestRender();
     return;
   }
+  const already = selected.some((s2) => sameSel(s2, hit));
   if (ev.shiftKey) {
-    selected = selected.includes(hit) ? selected.filter((i) => i !== hit) : [...selected, hit];
-  } else if (!selected.includes(hit)) {
+    selected = already ? selected.filter((s2) => !sameSel(s2, hit)) : [...selected, hit];
+  } else if (!already) {
     selected = [hit];
   }
   drag = {
@@ -716,13 +891,10 @@ function onDown(ev: PointerEvent) {
     sy: ev.clientY,
     camx: cam.x,
     camy: cam.y,
-    base: selected.map((i) => ({
-      i,
-      x: doc.world.props[i].x,
-      y: doc.world.props[i].y,
-      ox: doc.world.props[i].ox ?? 0,
-      oy: doc.world.props[i].oy ?? 0,
-    })),
+    base: selected.map((sel) => {
+      const t = entityAt(doc.world, sel)!;
+      return { sel, x: t.x, y: t.y, ox: t.ox ?? 0, oy: t.oy ?? 0 };
+    }),
     moved: false,
   };
   refreshChrome();
@@ -765,22 +937,29 @@ function onMove(ev: PointerEvent) {
    * 20 x 11 quay and a stutter on a 128 x 128 village — and the terrain cannot
    * change during a drag anyway.
    */
-  const next: World = { ...doc.world, props: doc.world.props.slice() };
+  const next: World = {
+    ...doc.world,
+    props: doc.world.props.slice(),
+    ...(doc.world.npcs ? { npcs: doc.world.npcs.slice() } : {}),
+  };
   for (const b of base) {
-    next.props[b.i] = { ...next.props[b.i] };
+    const list = listOf(next, b.sel.k);
+    list[b.sel.i] = { ...list[b.sel.i] };
   }
   for (const b of base) {
     const total = { x: b.x + b.ox + dx, y: b.y + b.oy + dy };
-    // The cell is whichever one the prop's anchor is nearest; the remainder
-    // becomes the nudge. Rounding the pair together is what keeps a free-snap
-    // drag from jumping a cell as the offset crosses a half.
+    // The cell is whichever one the anchor is nearest; the remainder becomes
+    // the nudge. Rounding the pair together is what keeps a free-snap drag
+    // from jumping a cell as the offset crosses a half.
     const cellX = Math.floor(total.x + 0.5);
     const cellY = Math.floor(total.y + 0.5);
-    const p = next.props[b.i];
-    p.x = Math.max(0, Math.min(next.width - 1, cellX));
-    p.y = Math.max(0, Math.min(next.height - 1, cellY));
-    p.ox = round4(total.x - p.x);
-    p.oy = round4(total.y - p.y);
+    const t = listOf(next, b.sel.k)[b.sel.i] as WorldProp & WorldNpc;
+    t.x = Math.max(0, Math.min(next.width - 1, cellX));
+    t.y = Math.max(0, Math.min(next.height - 1, cellY));
+    if (b.sel.k === 'p') {
+      t.ox = round4(total.x - t.x);
+      t.oy = round4(total.y - t.y);
+    }
   }
   doc.world = next;
   doc.version += 1;
@@ -802,19 +981,27 @@ function onUp(ev: PointerEvent) {
      * back the way it was before the drag started and then commit the preview
      * through `edit`, which is the only thing that pushes history.
      */
-    const moved = doc.world.props.map((p) => ({ ...p }));
-    const before: World = { ...doc.world, props: doc.world.props.slice() };
+    const movedProps = doc.world.props.map((p) => ({ ...p }));
+    const movedNpcs = (doc.world.npcs ?? []).map((n) => ({ ...n }));
+    const before: World = {
+      ...doc.world,
+      props: doc.world.props.slice(),
+      ...(doc.world.npcs ? { npcs: doc.world.npcs.slice() } : {}),
+    };
     for (const b of d.base!) {
-      before.props[b.i] = {
-        ...before.props[b.i],
+      const list = listOf(before, b.sel.k);
+      list[b.sel.i] = {
+        ...list[b.sel.i],
         x: b.x,
         y: b.y,
-        ox: b.ox || undefined,
-        oy: b.oy || undefined,
+        ...(b.sel.k === 'p' ? { ox: b.ox || undefined, oy: b.oy || undefined } : {}),
       };
     }
     doc.world = before;
-    doc.edit('move', (w) => { w.props = moved; });
+    doc.edit('move', (w) => {
+      w.props = movedProps;
+      if (movedNpcs.length || w.npcs) w.npcs = movedNpcs;
+    });
   }
   void ev;
   refreshChrome();
@@ -992,14 +1179,21 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault();
     const step = e.shiftKey ? 0.25 : 1;
     doc.edit('nudge', (w) => {
-      for (const i of selected) {
-        const p = w.props[i];
-        const tx = p.x + (p.ox ?? 0) + d[0] * step;
-        const ty = p.y + (p.oy ?? 0) + d[1] * step;
-        p.x = Math.max(0, Math.min(w.width - 1, Math.floor(tx + 0.5)));
-        p.y = Math.max(0, Math.min(w.height - 1, Math.floor(ty + 0.5)));
-        p.ox = round4(tx - p.x) || undefined;
-        p.oy = round4(ty - p.y) || undefined;
+      for (const sel of selected) {
+        const t = listOf(w, sel.k)[sel.i] as WorldProp & WorldNpc;
+        if (!t) continue;
+        // People walk the grid, so they move by whole cells whatever the
+        // modifier says; a villager on half a cell would step back onto the
+        // grid the moment they moved.
+        const s2 = sel.k === 'n' ? Math.sign(step) || 1 : step;
+        const tx = t.x + (t.ox ?? 0) + d[0] * s2;
+        const ty = t.y + (t.oy ?? 0) + d[1] * s2;
+        t.x = Math.max(0, Math.min(w.width - 1, Math.floor(tx + 0.5)));
+        t.y = Math.max(0, Math.min(w.height - 1, Math.floor(ty + 0.5)));
+        if (sel.k === 'p') {
+          t.ox = round4(tx - t.x) || undefined;
+          t.oy = round4(ty - t.y) || undefined;
+        }
       }
     });
   }

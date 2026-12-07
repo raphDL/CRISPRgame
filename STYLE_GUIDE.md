@@ -585,3 +585,68 @@ be; 20 authored images per material would not.
 **The honest cost:** one stencil set means the shape repeats along a long
 straight coast. Far less visible than a staircase, and a hand-drawn set would
 fix it if it ever matters.
+
+---
+
+## 15. Three things that were wrong, and people on the map (7 December 2026)
+
+Four reports from the instructor after the first session with the world editor.
+Three were defects, one was a request. The defects are worth writing down because
+each of them is a shape of mistake that recurs.
+
+### The editor's cursor was up and to the left of the mouse
+
+On a retina display the canvas has twice as many device pixels as CSS pixels, so
+`resize()` scaled the drawing context by `devicePixelRatio`. Then `draw()` began
+with `ctx.setTransform(1,0,0,1,0,0)` to clear whatever the previous frame left
+behind — and wiped the scale with it. The world drew at half size in the
+top-left corner while every pointer coordinate mapped correctly to where it
+*should* have been.
+
+34. **One place owns the device-pixel scale, and it is the draw call.** `dpr` is
+    now a parameter of `draw()`, applied as the base transform. The camera and
+    every pointer coordinate are in CSS pixels and nothing else in the editor
+    knows what a device pixel is.
+
+The general shape: a function that resets state it did not set.
+
+### The character walked left facing right
+
+`tools/slice-terrain.mjs` re-orders the supplied actor sheet's rows into the
+engine's contract — down, left, right, up. The constant doing it was
+`[3, 1, 2, 0]`, which maps the engine's "left" onto the sheet's right-facing
+row. Nothing catches this: the animation plays, the frames are the right frames,
+the character simply moonwalks.
+
+35. **A direction mapping is checked by looking, not by reasoning.** Render the
+    four rows side by side at 6x and look at them. Two numbers transposed in a
+    table of four is invisible in code review and obvious in a picture.
+
+### The play-test opened three times too close
+
+Explore zoom was `max(2, floor(min(width/480, height/320)))` — a budget of
+pixels, written when every map in the project was 16 px to the cell. At 64 px
+that frames eight cells across.
+
+36. **Frame a camera in CELLS, never in pixels.** `tileSize` is a drawing
+    detail; how much of a village you can see is not. Explore now asks for a
+    cell count, and both views land on a ladder of clean zooms — whole-number
+    magnification or whole-number division — because a fractional one resamples
+    every tile and turns the whole look of the game to porridge.
+
+Added with it: `+` and `-` step the ladder, `0` returns to the chosen distance.
+A derived default should be good; it should not be the only option.
+
+### People in the editor
+
+A person is `{ sprite, x, y, facing?, roam?, npc? }` in `npcs` in the world file.
+They stand on a whole cell — no sub-cell nudge, because they walk the grid — and
+they block it.
+
+37. **`npc` names an existing villager; there is no field for a new line.** It
+    borrows that villager's name, appearance and approved lines. `WorldNpc` has
+    nowhere to keep dialogue, the inspector has no text box, and both facts are
+    asserted by tests that name AGENTS.md §4 in their failure messages. Every
+    line in `src/content/npcs.ts` was written against what a case deliberately
+    withholds; a tool that could type atmosphere into a world could leak a case
+    without anybody noticing, because it would read as atmosphere.

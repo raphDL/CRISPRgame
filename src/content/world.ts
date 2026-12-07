@@ -72,6 +72,37 @@ export interface WorldProp {
  */
 export type Placement = WorldProp;
 
+/**
+ * Somebody standing in the world.
+ *
+ * WHAT THIS DELIBERATELY DOES NOT CARRY: anything they say.
+ *
+ * A villager's lines live in `src/content/npcs.ts`, next to the note recording
+ * what the case they belong to must never mention. Every line there was
+ * written against the withholding discipline in AGENTS.md §4 — case 001 does
+ * not state the editor's activity window, does not say the editor acts on more
+ * than one base, never uses the word "bystander" — and a villager who says the
+ * wrong helpful thing destroys a case as thoroughly as printing the answer key.
+ *
+ * So the editor can put a person on a map and say who they are. It cannot give
+ * them a new thing to say. `npc` points at an existing villager by id and
+ * borrows their name and their approved lines; a person with no `npc` is
+ * scenery, and says nothing at all rather than saying something nobody checked.
+ */
+export interface WorldNpc {
+  /** The actor sheet they are drawn from: four rows of six. */
+  sprite: string;
+  /** The CELL they stand on. Integers — people walk on cells. */
+  x: number;
+  y: number;
+  /** Which way they face when still. */
+  facing?: 'down' | 'left' | 'right' | 'up';
+  /** How many cells they wander within. 0 or absent means they stay put. */
+  roam?: number;
+  /** The id of a villager in npcs.ts whose name and lines they use. */
+  npc?: string;
+}
+
 export interface World {
   format: typeof WORLD_FORMAT;
   /** Stable identifier. `?place=<id>` opens it. */
@@ -97,6 +128,8 @@ export interface World {
    */
   materials: Record<string, Material>;
   props: WorldProp[];
+  /** People. Optional: a world without any is a world without any. */
+  npcs?: WorldNpc[];
   spawn: { x: number; y: number };
   /**
    * Tile names to frame numbers, for materials that name their tiles rather
@@ -125,6 +158,7 @@ export function asWorld(p: Omit<World, 'format' | 'width' | 'height'>
     format: WORLD_FORMAT,
     terrain,
     props: [...p.props],
+    ...(p.npcs ? { npcs: [...p.npcs] } : {}),
     width: p.width ?? Math.max(0, ...terrain.map((r) => r.length)),
     height: p.height ?? terrain.length,
   };
@@ -184,6 +218,9 @@ export function resizeWorld(w: World, width: number, height: number, fill: strin
     height,
     terrain,
     props: w.props.filter((p) => p.x >= 0 && p.y >= 0 && p.x < width && p.y < height),
+    ...(w.npcs
+      ? { npcs: w.npcs.filter((n) => n.x >= 0 && n.y >= 0 && n.x < width && n.y < height) }
+      : {}),
     spawn: {
       x: Math.min(w.spawn.x, width - 1),
       y: Math.min(w.spawn.y, height - 1),
@@ -259,6 +296,24 @@ export function validateWorld(w: unknown): string[] {
       }
     });
   }
+  if (o.npcs !== undefined) {
+    if (!Array.isArray(o.npcs)) {
+      bad('npcs is present but is not an array');
+    } else {
+      o.npcs.forEach((n, i) => {
+        if (typeof n?.sprite !== 'string' || !n.sprite) bad(`person ${i} has no sprite`);
+        if (!Number.isInteger(n?.x) || !Number.isInteger(n?.y)) {
+          bad(`person ${i} (${n?.sprite}) is not on a whole cell`);
+        } else if (n.x < 0 || n.y < 0 || n.x >= (o.width ?? 0) || n.y >= (o.height ?? 0)) {
+          bad(`person ${i} (${n.sprite}) is at ${n.x},${n.y}, outside the map`);
+        }
+        if (n?.facing && !['down', 'left', 'right', 'up'].includes(n.facing)) {
+          bad(`person ${i} faces "${n.facing}", which is not a direction`);
+        }
+      });
+    }
+  }
+
   const sp = o.spawn;
   if (!sp || !Number.isInteger(sp.x) || !Number.isInteger(sp.y)) {
     bad('spawn is missing or not on a whole cell');

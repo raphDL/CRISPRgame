@@ -85,13 +85,14 @@ try:
     check("and it lands on the cell it was placed on",
           b.js("const p=__ed.world.props.at(-1); return [p.key,p.x,p.y];")
           == ["q-barrel-large", 7, 3])
-    check("the new object is selected", b.js("return __ed.selected;") == [n0])
+    check("the new object is selected",
+          b.js("return __ed.selected;") == [{"k": "p", "i": n0}])
 
     b.js("__ed.duplicateSelection();")
     check("duplicating offsets the copy so it is not hidden under the original",
           b.js("const p=__ed.world.props.at(-1); return [p.x,p.y];") == [8, 4])
     check("and selects the copy, not the original",
-          b.js("return __ed.selected;") == [n0 + 1])
+          b.js("return __ed.selected;") == [{"k": "p", "i": n0 + 1}])
 
     b.js("__ed.deleteSelection();")
     check("deleting removes it", b.js("return __ed.world.props.length;") == n0 + 1)
@@ -151,6 +152,97 @@ try:
           b.js("""const t=__ed.exportText(); const w=JSON.parse(t);
                   const p=w.props.at(-1); return [p.ox,p.oy];""") == [0.25, -0.5])
     b.js("__ed.doc.undo(); __ed.doc.undo();")
+
+    # ── people ──
+    #
+    # The editor can put a person on a map and say which existing villager they
+    # are. It cannot give them anything to say. The last two checks in this
+    # block are the ones that matter: there is no field for a line of dialogue,
+    # and the file has nowhere to keep one. See AGENTS.md section 4.
+
+    b.js("__ed.setTool('select');")
+    # The sheet this world's own player is drawn from, so the person is the
+    # right size for the map rather than a 16 px villager on a 64 px quay.
+    sprite = b.js("return __ed.world.actor.replace(/^actor-/, '');")
+    check("the library offers the character sheets as well as the objects",
+          bool(sprite) and b.js("return __ed.atlas.actors.size;") >= 1)
+    check("and they are a section of their own in the palette",
+          b.js("""return [...document.querySelectorAll('#library h3')]
+                    .some(h => h.textContent.startsWith('People'));"""))
+
+    b.js(f"__ed.placePerson({sprite!r}, 6, 6);")
+    check("placing a person adds them to the world",
+          b.js("return __ed.world.npcs.length;") == 1)
+    check("they stand on the cell they were put on",
+          b.js("const n=__ed.world.npcs[0]; return [n.sprite,n.x,n.y];") == [sprite, 6, 6])
+    check("and the new person is selected",
+          b.js("return __ed.selected;") == [{"k": "n", "i": 0}])
+    check("a person is NOT in the object list — two lists, not one",
+          b.js("return __ed.world.props.some(p => p.sprite !== undefined);") is False)
+
+    # A person is drawn standing IN their cell, lifted a quarter of one, so the
+    # middle of the picture is above the middle of the cell. The game does the
+    # same lift; if these two ever disagree the editor is lying about where
+    # somebody is standing.
+    check("a person can be clicked on the map",
+          b.js("""const T=__ed.world.tileSize;
+                  const s=__ed.pickAt((6+0.5)*T, (6+0.5)*T - T/4);
+                  return s && s.k === 'n' && s.i === 0;"""))
+
+    b.js("""const T = __ed.world.tileSize;
+            const c = document.getElementById('canvas');
+            const r = c.getBoundingClientRect();
+            const cam = __ed.camera;
+            const at = (wx, wy) => ({
+              clientX: r.left + (wx - cam.x) * cam.zoom,
+              clientY: r.top + (wy - cam.y) * cam.zoom,
+            });
+            const from = at((6 + 0.5) * T, (6 + 0.5) * T - T / 4);
+            const to = at((9 + 0.5) * T, (7 + 0.5) * T - T / 4);
+            const ev = (t, p) => c.dispatchEvent(new PointerEvent(t, {
+              ...p, bubbles: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true,
+            }));
+            ev('pointerdown', from);
+            ev('pointermove', to);
+            ev('pointerup', { ...to, buttons: 0 });""")
+    check("dragging moves a person",
+          b.js("const n=__ed.world.npcs[0]; return [n.x,n.y];") == [9, 7])
+    check("and lands them on a whole cell, never half of one",
+          b.js("""const n=__ed.world.npcs[0];
+                  return Number.isInteger(n.x) && Number.isInteger(n.y)
+                         && n.ox === undefined && n.oy === undefined;"""))
+    check("the drag is one undo step",
+          b.js("__ed.doc.undo(); const n=__ed.world.npcs[0]; return [n.x,n.y];") == [6, 6])
+    b.js("__ed.doc.redo();")
+
+    b.js("__ed.selected = [{k:'n',i:0}]; __ed.duplicateSelection();")
+    check("a person can be duplicated", b.js("return __ed.world.npcs.length;") == 2)
+    b.js("__ed.deleteSelection();")
+    check("and deleted", b.js("return __ed.world.npcs.length;") == 1)
+
+    who = b.js("return __ed.atlas.villagers[0];")
+    b.js(f"""__ed.selected = [{{k:'n',i:0}}];
+             __ed.doc.edit('who', w => {{ w.npcs[0].npc = {who['id']!r}; }});""")
+    check("a person can be given an EXISTING villager's identity",
+          b.js("return __ed.world.npcs[0].npc;") == who["id"])
+    check("the inspector offers that identity from a list and not a text box",
+          b.js("""__ed.selected = [{k:'n',i:0}];
+                  const i = document.getElementById('inspector');
+                  return i.querySelector('select') !== null
+                         && [...i.querySelectorAll('input')]
+                              .every(x => x.type === 'number' || x.type === 'checkbox');"""))
+    check("there is NO way to type a line of dialogue into a person",
+          b.js("""__ed.selected = [{k:'n',i:0}];
+                  const t = document.getElementById('inspector').textContent.toLowerCase();
+                  return !/says|dialogue|line of|speech/.test(
+                    [...document.querySelectorAll('#inspector label')]
+                      .map(l => l.textContent).join(' ').toLowerCase())
+                    && t.includes('npcs.ts');"""))
+    check("people survive a JSON round trip",
+          b.js("""const w = JSON.parse(__ed.exportText());
+                  return w.npcs.length === 1 && w.npcs[0].npc !== undefined;"""))
+    check("a world with people in it is still a world the game accepts",
+          b.js("return __ed.stageForPlaytest();") == [])
 
     # ── a new square map ──
 
