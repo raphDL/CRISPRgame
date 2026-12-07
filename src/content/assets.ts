@@ -42,6 +42,9 @@
  * No engine change, no generator change.
  */
 
+import { INTERIOR_PROPS } from './assets-interior.ts';
+import { LAB_PROPS } from './assets-lab.ts';
+
 /**
  * A third-party asset pack.
  *
@@ -99,6 +102,31 @@ export const PACKS: AssetPack[] = [
     approved: true,
     notes: 'Cut out of docs/references/1890s Danish Harbor Pixel Asset Sheet.png '
       + 'by tools/slice-pack.mjs. Edit the sheet, not the slices.',
+  },
+  {
+    id: 'old-world-interior',
+    title: 'Cozy Old-World Interior',
+    author: 'Raphael Ferreira',
+    licence: 'held by the author; supplied to this project',
+    licenceFile: 'public/assets/third-party/old-world-interior/LICENCE.txt',
+    tileSize: 64,
+    approved: true,
+    notes: 'Cut out of docs/references/Cozy Old-World Interior Asset Sheet.png '
+      + 'by tools/slice-objects.mjs. Edit the sheet, not the slices. Furniture '
+      + 'is drawn at 0.6 — see tools/make-prop-manifest.mjs for why.',
+  },
+  {
+    id: 'field-laboratory',
+    title: 'Field Laboratory',
+    author: 'Raphael Ferreira',
+    licence: 'held by the author; supplied to this project',
+    licenceFile: 'public/assets/third-party/field-laboratory/LICENCE.txt',
+    tileSize: 64,
+    approved: true,
+    notes: 'Cut out of docs/references/Futuristic Pixel Lab Asset Atlas.png by '
+      + 'tools/slice-objects.mjs. SCENERY ONLY: a picture of a sequencer is a '
+      + 'picture. Readouts are DOM text (AGENTS.md §3) and nothing in the game '
+      + 'interprets them (§2).',
   },
 ];
 
@@ -281,6 +309,20 @@ export const ASSETS: Asset[] = [
   },
   {
     kind: 'sheet',
+    key: 'coast-tiles',
+    file: 'assets/third-party/danish-harbour/coast-tiles.png',
+    frame: { width: 64, height: 64 },
+    columns: 8,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'The coastal sheet, cut by tools/slice-coast.mjs. Frame order is a '
+      + 'contract. 0 grass, 1 grass-tall, 2 grass-flowers, 3 dirt, '
+      + '4 dirt-stones, 5 sand-pale, 6 sand, 7 cobble, 8 stone-wall, '
+      + '9 water-shallow, 10 water-deep, then 20 fringe frames each for grass, '
+      + 'dirt, sand, cobble and stone-wall — run the tool to print the numbers.',
+  },
+  {
+    kind: 'sheet',
     key: 'actor-quay',
     file: 'assets/third-party/danish-harbour/quay-actor.png',
     frame: { width: 64, height: 96 },
@@ -289,6 +331,98 @@ export const ASSETS: Asset[] = [
     pack: 'danish-harbour',
     note: 'The same 4-row, 6-column contract as the village sheets: down, left, '
       + 'right, up; four walk frames then two idle.',
+  },
+
+  /*
+   * The other eight people on the same sheet, cut by the same tool at the same
+   * size. Named for what they are WEARING: the artwork does not say who these
+   * people are, and "midwife" baked into a filename is a casting decision the
+   * artist did not make. Who somebody IS lives in src/content/npcs.ts and is
+   * attached to a placement by id — see WorldNpc in world.ts.
+   *
+   * They need no code anywhere. BootScene builds animations for every
+   * `actor-*` sheet in this list, and the editor's People palette is built from
+   * the same list, so adding a ninth would be an entry here and nothing else.
+   */
+  {
+    kind: 'sheet',
+    key: 'actor-folk-skipper',
+    file: 'assets/third-party/danish-harbour/actor-folk-skipper.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'navy cap, white beard, pea jacket.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-lad',
+    file: 'assets/third-party/danish-harbour/actor-folk-lad.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'brown flat cap, shirt and waistcoat.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-goodwife',
+    file: 'assets/third-party/danish-harbour/actor-folk-goodwife.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'blonde braid, red frock, cream apron.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-boy',
+    file: 'assets/third-party/danish-harbour/actor-folk-boy.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'child, soft cap, loose shirt.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-strawhat',
+    file: 'assets/third-party/danish-harbour/actor-folk-strawhat.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'straw hat, blue dress, white apron.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-elder',
+    file: 'assets/third-party/danish-harbour/actor-folk-elder.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'bald, white beard, brown suit.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-maid',
+    file: 'assets/third-party/danish-harbour/actor-folk-maid.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'white coif, dark dress, white apron.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-coat',
+    file: 'assets/third-party/danish-harbour/actor-folk-coat.png',
+    frame: { width: 64, height: 96 },
+    columns: 6,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'glasses, hair up, white laboratory coat.',
   },
 ];
 
@@ -1023,7 +1157,9 @@ export const QUAY_PROPS: PropAsset[] = [
 ];
 
 /** Everything, for the loader. */
-export const ALL_ASSETS: Asset[] = [...ASSETS, ...PROPS, ...QUAY_PROPS];
+export const ALL_ASSETS: Asset[] = [
+  ...ASSETS, ...PROPS, ...QUAY_PROPS, ...INTERIOR_PROPS, ...LAB_PROPS,
+];
 
 /**
  * May the game load this?

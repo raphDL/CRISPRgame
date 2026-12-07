@@ -98,7 +98,29 @@ until it has one the editor will not show it — the same gate the game uses. Se
 Categories are derived from the key, so new artwork lands somewhere sensible
 without anyone editing a table. Anything unrecognised goes to **Other**, which
 is visible and fixable rather than silently missing. The grouping rules are the
-`CATEGORIES` list at the top of `src/editor/atlas.ts`.
+`CATEGORIES` list at the top of `src/editor/atlas.ts`; `ORDER` just below it
+sets the order they appear in, which is not the same thing — matching has to try
+the prefixed packs first because "bench" appears in all three.
+
+### What is in it
+
+| | | |
+|---|---|---|
+| harbour, outdoors | no prefix | 51 objects: buildings, docks, boats, market gear, nature, fixtures |
+| cottage interior | `i-` | 74 objects: walls and doors, floors and rugs, beds, cases, seating, stores, pictures, lamps |
+| field laboratory | `l-` | 91 objects: structure, cabinets, benches, instruments, screens, glassware, cases |
+
+The two prefixed packs were cut automatically (`tools/slice-objects.mjs`) and
+their manifest entries are generated from the file sizes plus four per-kind
+decisions. Their furniture is drawn at **0.6** of its size on the sheet, because
+both sheets draw furniture larger than their own 64 px grid implies — a chair at
+1:1 has its back above the sitter's head. One number, per pack, in
+`tools/make-prop-manifest.mjs`.
+
+**The laboratory objects are scenery.** A sprite called `l-sequencer` is a
+picture of a machine. It does not produce a reading, and nothing in this game
+may make it appear to: everything a student reads is DOM text with a copy button
+(AGENTS.md §3) and nothing here interprets a sequence for them (§2).
 
 ---
 
@@ -107,6 +129,19 @@ is visible and fixable rather than silently missing. The grouping rules are the
 The **People** section at the foot of the library holds the character sheets —
 the same ones the game animates, so somebody placed here walks and faces the way
 the game makes them walk and face. Pick one, click a cell, and there they are.
+
+Nine of them (`quay`, and `folk-` anything) are the supplied cast, 64 × 96, and
+they are what a 64 px map wants. The other seven are the generated village cast
+at 16 × 24 and will look like specks on one. The list is sorted biggest first
+for that reason, and the tooltip gives the pixel size.
+
+They are named for what they are **wearing**, not for a job: the artwork does
+not say who these people are. Who somebody IS is the **who** field below.
+
+![The nine supplied characters, standing and walking left](shots/cast.png)
+
+Left to right: `folk-skipper`, `quay`, `folk-lad`, `folk-goodwife`, `folk-boy`,
+`folk-strawhat`, `folk-elder`, `folk-maid`, `folk-coat`.
 
 A person occupies **one whole cell** and no fraction of one. There is no nudge
 for them: they walk the grid, and anyone standing on half a cell would step back
@@ -123,8 +158,9 @@ The inspector gives them three things:
 ### "Who" is a list, and will never be a text box
 
 Picking a villager from the **who** dropdown gives the person that villager's
-name, their appearance and **the lines already written for them** in
-`src/content/npcs.ts`. Picking nobody leaves them as scenery: they stand there,
+name and **the lines already written for them** in `src/content/npcs.ts`. It
+does *not* change how they are drawn — the map says that, and the village cast
+is 16 px. Picking nobody leaves them as scenery: they stand there,
 they block their cell, and talking to them does nothing.
 
 Those are the only two options, and there is deliberately no third one where you

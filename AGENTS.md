@@ -117,6 +117,13 @@ tools/            asset generators. Run with `npm run assets`.
   make-actors.mjs   4-direction walk sheets, one per costume
   make-portraits.mjs 48×48 dialogue portraits
   make-assets.mjs   writes public/assets/*.png AND src/content/tile-index.ts
+  sheet.mjs         shared: de-fringe, find objects, cut them out
+  terrain.mjs       shared: downscale, make a tile wrap, stencil fringes
+  slice-pack.mjs    the harbour objects          } `npm run assets:slice`
+  slice-terrain.mjs quay-tiles + nine characters } re-cuts every supplied
+  slice-coast.mjs   coast-tiles                  } sheet from the masters
+  slice-objects.mjs the interior and lab packs   } in docs/references/
+  make-prop-manifest.mjs  writes src/content/assets-{interior,lab}.ts
   guard.mjs         refuses to overwrite a PNG that has been edited by hand
 
 assets.lock.json  sha-256 of every generated file as the generator last wrote it.
@@ -133,6 +140,8 @@ src/content/      DATA ONLY. No logic, no imports from src/game.
                     collision, depth and animation. `source: 'authored'` means the
                     generators must not write it, --force included.
   world.ts          THE WORLD FORMAT. One shape, read by the game and the editor.
+  assets-interior.ts GENERATED. 74 cottage-interior props. Do not edit.
+  assets-lab.ts     GENERATED. 91 field-laboratory props. SCENERY, see §3.
   places.ts         the places that ship, by id. `?place=<id>` opens one.
   harbour.ts        the 32 px prototype scene: materials, props, composition
   quay.ts           the quay's specification, shopping list and acceptance tests
@@ -190,7 +199,7 @@ made once.
 
 | To add | Do this |
 |---|---|
-| **A character** | Append to `NPCS` in `src/content/npcs.ts`. To stand an existing one somewhere else, place them in the editor and pick them from the **who** list — that borrows their approved lines rather than writing new ones.  For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
+| **A character** | Nine supplied 64 px actor sheets are already in the manifest (`actor-folk-*`, `actor-quay`). To add a PERSON, append to `NPCS` in `src/content/npcs.ts`. To stand an existing one somewhere else, place them in the editor and pick them from the **who** list — that borrows their approved lines rather than writing new ones.  For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
 | **A building** | A kit in `HOUSE_STYLES` (`tools/make-tiles.mjs`) + `npm run assets`, a row in `BUILDINGS` (`src/content/buildings.ts`), and a room under the same `id` in `interiors.ts`. The engine stamps the courses and derives the door; nothing in `src/game/` changes. |
 | **A tile** | Add a painter to `tools/make-tiles.mjs` and **append** it to `TILES` — never reorder, or every existing map scrambles. Run `npm run assets`. |
 | **A prop** (anything bigger than a tile) | A painter in `tools/make-harbour.mjs`, an entry in `PROPS` in `src/content/assets.ts` giving its size, origin, collision and depth, and one line in a scene's `PLACEMENTS`. Nothing in `src/game/` changes. |

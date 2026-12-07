@@ -37,7 +37,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodePng, Canvas, rng } from './png.mjs';
+import { decodePng, Canvas } from './png.mjs';
+import { downscaler, wrapper, stencils } from './terrain.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -88,175 +89,8 @@ const INSET = 9;
  */
 const BLEND = 12;
 
-/** Area-average a source rectangle down into a w x h square of the output. */
-function downscale(raw, w, h) {
-  const box = {
-    x: raw.x + INSET, y: raw.y + INSET, w: raw.w - INSET * 2, h: raw.h - INSET * 2,
-  };
-  const c = new Canvas(w, h);
-  for (let ty = 0; ty < h; ty += 1) {
-    for (let tx = 0; tx < w; tx += 1) {
-      const x0 = box.x + Math.floor((tx * box.w) / w);
-      const x1 = Math.max(x0 + 1, box.x + Math.floor(((tx + 1) * box.w) / w));
-      const y0 = box.y + Math.floor((ty * box.h) / h);
-      const y1 = Math.max(y0 + 1, box.y + Math.floor(((ty + 1) * box.h) / h));
-      let r = 0; let g = 0; let b = 0; let a = 0; let n = 0;
-      for (let y = y0; y < y1; y += 1) {
-        for (let x = x0; x < x1; x += 1) {
-          const s = (y * src.width + x) * 4;
-          r += src.data[s]; g += src.data[s + 1]; b += src.data[s + 2]; a += src.data[s + 3];
-          n += 1;
-        }
-      }
-      const d = (ty * w + tx) * 4;
-      c.data[d] = Math.round(r / n);
-      c.data[d + 1] = Math.round(g / n);
-      c.data[d + 2] = Math.round(b / n);
-      // Terrain is opaque by definition: a tile with a soft edge would show the
-      // scene's background through the ground.
-      c.data[d + 3] = a / n > 128 ? 255 : 0;
-    }
-  }
-  return c;
-}
-
-/*
- * Make a tile wrap.
- *
- * These tiles were drawn as single cards, not as a repeating pattern, so their
- * left edge has nothing to do with their right. Laid out across a basin of open
- * water that shows up as a hard horizontal line every 64 px, and the eye reads
- * the grid rather than the sea.
- *
- * The cure is to scale the source to TILE + BLEND rather than TILE, and then
- * fold the surplus band back over the opposite edge with a linear cross-fade.
- * Column 0 of the result is pure column TILE of the oversized image, and column
- * BLEND is pure column BLEND; in between they mix. So the tile's left edge is
- * literally continuous with its own right edge, and the middle 40 px are
- * untouched. The same again vertically.
- *
- * This is cheap and it is not magic: on a texture with large features — the
- * planks, the cobbles — it softens the join rather than hiding it. On noise,
- * which is what water, grass and sand are, it is invisible.
- */
-function wrap(big) {
-  const c = new Canvas(TILE, TILE);
-  const at = (x, y) => (y * big.w + x) * 4;
-  for (let y = 0; y < TILE; y += 1) {
-    for (let x = 0; x < TILE; x += 1) {
-      const fx = x < BLEND ? x / BLEND : 1;
-      const fy = y < BLEND ? y / BLEND : 1;
-      const d = (y * TILE + x) * 4;
-      /*
-       * Only sample the surplus band where it is actually mixed in. Reading it
-       * everywhere and multiplying by a zero weight looks equivalent and is not:
-       * past x = BLEND the partner column is off the end of `big`, so the read
-       * is undefined, and 0 * undefined is NaN, which writes a black pixel.
-       */
-      for (let k = 0; k < 3; k += 1) {
-        const row = (yy) => (fx === 1
-          ? big.data[at(x, yy) + k]
-          : big.data[at(x, yy) + k] * fx + big.data[at(x + TILE, yy) + k] * (1 - fx));
-        c.data[d + k] = Math.round(fy === 1 ? row(y) : row(y) * fy + row(y + TILE) * (1 - fy));
-      }
-      c.data[d + 3] = 255;
-    }
-  }
-  return c;
-}
-
-/* ───────────────────── fringes, from reusable masks ─────────────────────
- *
- * THE QUESTION: does a material need its own hand-drawn transition tiles, or
- * can ONE set of stencils be re-used to cut any material's own texture into a
- * fringe?
- *
- * THE ANSWER: one set is enough, and this is it.
- *
- * `src/game/systems/terrain.ts` draws a boundary by letting the higher material
- * spill over the lower one, using sixteen pieces — one per combination of the
- * four sides it arrives from — plus four corners. Authored by hand that is 20
- * images PER MATERIAL, and the supplied pack has none of them, which is why
- * every boundary in the quay was a stair-step.
- *
- * A fringe, though, is not new artwork. It is the material's own texture with a
- * ragged bite taken out of it. So: generate 20 binary stencils once, and for
- * each material composite stencil x that material's base tile. Twenty stencils
- * cover every material there will ever be, and every pixel that reaches the
- * screen is still the instructor's.
- *
- * Two details make it work rather than nearly work:
- *
- *   - The fringe samples the base tile at the SAME pixel coordinates it would
- *     have had as a full tile, so the spill looks like a continuation of the
- *     neighbouring tile rather than a separate stamp.
- *   - The edge profile is built from whole-number harmonics over the width of a
- *     tile, so it is periodic: the left edge of the profile equals the right
- *     edge, and two fringe tiles side by side join without a step. The shape
- *     does repeat along a long coast. That is the honest cost of one stencil
- *     set, and it is a great deal less visible than a staircase.
- *
- * The alpha is binary. The artwork is already soft-edged, and a soft stencil on
- * top of a soft edge gives a smear rather than a coastline.
- */
-
-/** How far the spill reaches in, at a 64 px tile: 9 px, plus or minus 7. */
-const REACH = 9;
-const WOBBLE = 7;
-
-/** A periodic, irregular profile along one edge. Repeats exactly per tile. */
-function profile(seed) {
-  const r = rng(seed);
-  const harmonics = [1, 2, 3].map((k) => ({ k, amp: 0.3 + r() * 0.7, phase: r() * Math.PI * 2 }));
-  const total = harmonics.reduce((n, h) => n + h.amp, 0);
-  return (t) => {
-    let v = 0;
-    for (const h of harmonics) v += h.amp * Math.sin(h.phase + 2 * Math.PI * h.k * t);
-    return REACH + (v / total) * WOBBLE;
-  };
-}
-
-/**
- * The twenty stencils: masks 0-15 by side, then NE, SE, SW, NW.
- *
- * Generated once and shared by every material, which is the whole point.
- */
-function stencils() {
-  const sides = [0, 1, 2, 3].map((i) => profile(0x5A17 + i * 977));
-  const out = [];
-  for (let mask = 0; mask < 16; mask += 1) {
-    const a = new Uint8Array(TILE * TILE);
-    for (let y = 0; y < TILE; y += 1) {
-      for (let x = 0; x < TILE; x += 1) {
-        const u = (x + 0.5) / TILE;
-        const v = (y + 0.5) / TILE;
-        const inside = ((mask & 1) && y < sides[0](u))          // N
-          || ((mask & 2) && TILE - 1 - x < sides[1](v))          // E
-          || ((mask & 4) && TILE - 1 - y < sides[2](u))          // S
-          || ((mask & 8) && x < sides[3](v));                    // W
-        a[y * TILE + x] = inside ? 255 : 0;
-      }
-    }
-    out.push(a);
-  }
-  // Corners: a blob reaching in from one corner only, for a material that
-  // touches diagonally. Without these a diagonal boundary has a bite out of it
-  // at every step, which is the most visible autotiling failure there is.
-  const corner = profile(0x5A17 + 4 * 977);
-  for (const [cx, cy] of [[1, 0], [1, 1], [0, 1], [0, 0]]) {
-    const a = new Uint8Array(TILE * TILE);
-    for (let y = 0; y < TILE; y += 1) {
-      for (let x = 0; x < TILE; x += 1) {
-        const dx = cx ? TILE - 1 - x : x;
-        const dy = cy ? TILE - 1 - y : y;
-        const d = Math.hypot(dx, dy);
-        a[y * TILE + x] = d < corner(Math.atan2(dy, dx || 1) / (Math.PI / 2)) ? 255 : 0;
-      }
-    }
-    out.push(a);
-  }
-  return out;
-}
+const downscale = downscaler(src, INSET);
+const wrap = wrapper(TILE, BLEND);
 
 /** Materials that spill, and which base frame each is cut from. */
 const FRINGED = [
@@ -265,7 +99,7 @@ const FRINGED = [
   ['grass', 0],
 ];
 
-const MASKS = stencils();
+const MASKS = stencils(TILE);
 const fringeStart = {};
 const extra = [];
 for (const [name, baseFrame] of FRINGED) {
@@ -325,48 +159,115 @@ for (const [name] of FRINGED) {
  * both halves of the step.
  */
 /*
- * Rectangles per sheet row, because the rows do not line up: the poses are laid
- * out by eye and drift two to six pixels between rows. Taking one column
- * position for the whole sheet leaves a sliver of the pose next door down the
- * side of every frame, which reads in motion as a flicker at the character's
- * shoulder.
+ * The sheet holds NINE characters side by side, each three poses wide, in four
+ * bands. The bands are hand-measured and shared by everybody; the columns are
+ * found by looking, because the poses are laid out by eye and drift two to six
+ * pixels between rows. Taking one column position for the whole sheet leaves a
+ * sliver of the pose next door down the side of every frame, which reads in
+ * motion as a flicker at the character's shoulder.
+ *
+ * Finding the columns rather than listing 108 rectangles is not laziness: the
+ * detector either returns exactly 27 runs per band or the script stops, so a
+ * mis-detection is a crash rather than a character cut in half. A table of 108
+ * numbers has no such property.
  *
  * Sheet row order is back, RIGHT, LEFT, front — checked by rendering the rows
  * at 6x and looking at which way the nose points, after a first pass guessed
  * left-then-right from the row order and shipped a character who faced the way
  * she had just come from.
  */
-const SHEET_ROWS = [
-  { y: 664, h: 82, cols: [[240, 39], [289, 39], [337, 39]] },
-  { y: 747, h: 80, cols: [[234, 41], [284, 41], [334, 42]] },
-  { y: 828, h: 78, cols: [[234, 42], [284, 42], [334, 41]] },
-  { y: 909, h: 84, cols: [[234, 43], [283, 43], [332, 43]] },
+const BANDS = [
+  { y: 664, h: 82 },
+  { y: 747, h: 80 },
+  { y: 828, h: 78 },
+  { y: 909, h: 84 },
 ];
+
+/**
+ * Left to right across the sheet. Named for what they are WEARING, not for a
+ * job: the sheet does not say who these people are, and a name like "midwife"
+ * baked into a filename is a casting decision the artwork did not make.
+ *
+ * `quay` keeps its name and its filename because the quay already ships with
+ * her as its player and three files point at `actor-quay`.
+ */
+const CAST = [
+  { file: 'actor-folk-skipper.png', what: 'navy cap, white beard, pea jacket' },
+  { file: 'quay-actor.png', what: 'white coif, brown dress, cream apron' },
+  { file: 'actor-folk-lad.png', what: 'brown flat cap, shirt and waistcoat' },
+  { file: 'actor-folk-goodwife.png', what: 'blonde braid, red frock, cream apron' },
+  { file: 'actor-folk-boy.png', what: 'child, soft cap, loose shirt' },
+  { file: 'actor-folk-strawhat.png', what: 'straw hat, blue dress, white apron' },
+  { file: 'actor-folk-elder.png', what: 'bald, white beard, brown suit' },
+  { file: 'actor-folk-maid.png', what: 'white coif, dark dress, white apron' },
+  { file: 'actor-folk-coat.png', what: 'glasses, hair up, white laboratory coat' },
+];
+
 /** sheet row index for each engine row: down, left, right, up */
 const FACING = [3, 2, 1, 0];
 /** pose index for each of the six frames: four walk, then two idle */
 const POSES = [0, 1, 2, 1, 1, 1];
+/** Below this a pixel is matte, not drawing. The same figure the slicer uses. */
+const ALPHA = 24;
 
-const actor = new Canvas(6 * CELL_W, 4 * CELL_H);
-FACING.forEach((sheetRow, engineRow) => {
-  const row = SHEET_ROWS[sheetRow];
-  POSES.forEach((pose, frame) => {
-    const [sx, sw] = row.cols[pose];
-    const ox = frame * CELL_W + ((CELL_W - sw) >> 1);
-    const oy = (engineRow + 1) * CELL_H - row.h;
-    for (let y = 0; y < row.h; y += 1) {
-      for (let x = 0; x < sw; x += 1) {
-        const s = ((row.y + y) * src.width + sx + x) * 4;
-        if (src.data[s + 3] < 24) continue;
-        const d = ((oy + y) * actor.w + ox + x) * 4;
-        actor.data[d] = src.data[s];
-        actor.data[d + 1] = src.data[s + 1];
-        actor.data[d + 2] = src.data[s + 2];
-        actor.data[d + 3] = src.data[s + 3];
-      }
+/** The runs of drawn pixels across one band: one per pose, 27 of them. */
+function columnsIn(band) {
+  const runs = [];
+  let run = null;
+  for (let x = 0; x < src.width; x += 1) {
+    let any = false;
+    for (let y = band.y; y < band.y + band.h && !any; y += 1) {
+      if (src.data[(y * src.width + x) * 4 + 3] >= ALPHA) any = true;
     }
-  });
+    if (any) {
+      if (run) run.x1 = x;
+      else run = { x0: x, x1: x };
+    } else if (run) {
+      // Ten pixels of drawing or it is a speck of matte, not a person.
+      if (run.x1 - run.x0 >= 10) runs.push(run);
+      run = null;
+    }
+  }
+  if (run && run.x1 - run.x0 >= 10) runs.push(run);
+  return runs;
+}
+
+const COLUMNS_PER_BAND = CAST.length * POSES.length / 2; // 3 poses each
+const bandCols = BANDS.map((b) => {
+  const runs = columnsIn(b);
+  if (runs.length !== COLUMNS_PER_BAND) {
+    throw new Error(`band at y=${b.y}: found ${runs.length} poses, expected `
+      + `${COLUMNS_PER_BAND}. The sheet has changed; re-measure BANDS.`);
+  }
+  return runs;
 });
-writeFileSync(join(OUT, 'quay-actor.png'), actor.toPng());
-console.log(`\nquay-actor.png  ${actor.w} x ${actor.h}`
-  + `  ${CELL_W}x${CELL_H} frames, 6 columns, 4 rows (down, left, right, up)`);
+
+console.log(`\ncharacters  ${CAST.length} x ${CELL_W}x${CELL_H}, `
+  + '6 columns, 4 rows (down, left, right, up)');
+
+CAST.forEach((who, person) => {
+  const actor = new Canvas(6 * CELL_W, 4 * CELL_H);
+  FACING.forEach((sheetRow, engineRow) => {
+    const band = BANDS[sheetRow];
+    POSES.forEach((pose, frame) => {
+      const run = bandCols[sheetRow][person * 3 + pose];
+      const sx = run.x0;
+      const sw = run.x1 - run.x0 + 1;
+      const ox = frame * CELL_W + ((CELL_W - sw) >> 1);
+      const oy = (engineRow + 1) * CELL_H - band.h;
+      for (let y = 0; y < band.h; y += 1) {
+        for (let x = 0; x < sw; x += 1) {
+          const s = ((band.y + y) * src.width + sx + x) * 4;
+          if (src.data[s + 3] < ALPHA) continue;
+          const d = ((oy + y) * actor.w + ox + x) * 4;
+          actor.data[d] = src.data[s];
+          actor.data[d + 1] = src.data[s + 1];
+          actor.data[d + 2] = src.data[s + 2];
+          actor.data[d + 3] = src.data[s + 3];
+        }
+      }
+    });
+  });
+  writeFileSync(join(OUT, who.file), actor.toPng());
+  console.log(`  ${who.file.padEnd(28)} ${who.what}`);
+});

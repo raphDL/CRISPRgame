@@ -567,13 +567,21 @@ export class WorldScene extends Phaser.Scene {
        * file is the likely source, and skipping the person with a word about it
        * beats a green square nobody can explain.
        */
-      const sheet = `actor-${(known ?? { sprite: p.sprite }).sprite}`;
+      const sheet = `actor-${p.sprite}`;
       if (!this.textures.exists(sheet)) {
         console.warn(`${sheet} is not a loaded actor sheet; skipping the person at ${p.x},${p.y}`);
         continue;
       }
+      /*
+       * The WORLD says what they look like; npcs.ts says who they are and what
+       * they say. Letting the identity carry the appearance was wrong: the
+       * village's cast is drawn at 16 px and a 64 px map would stand a
+       * thumbnail-sized Mother Bruun on a quay-scale dock.
+       */
       const npc: Npc = known
-        ? { ...known, x: p.x, y: p.y, roam: p.roam ?? known.roam, interior: undefined }
+        ? {
+          ...known, sprite: p.sprite, x: p.x, y: p.y, roam: p.roam ?? known.roam, interior: undefined,
+        }
         : {
           id: `anon-${p.x}-${p.y}`,
           name: '',

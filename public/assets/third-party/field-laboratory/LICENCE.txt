@@ -1,0 +1,50 @@
+Field Laboratory pack — licence and provenance
+==============================================
+
+Author:   Raphael Ferreira (instructor, 22240 CRISPR)
+Date:     7 December 2026
+Licence:  Held by the author. Supplied to this project for use in SALTWATER,
+          the 22240 CRISPR investigation game, and published with it.
+
+Origin
+------
+
+The author produced the source sheet, by hand and/or with a generative image
+tool under their own account, and holds the rights to it. It is not from a
+marketplace, an asset store or a third-party artist, and no third-party licence
+terms attach to it.
+
+It was supplied in the same session as the Danish Harbour sheets, whose licence
+file states the same provenance in the author's own words, and the author
+approved it for use by instructing that the remaining reference sheets be
+imported (7 December 2026). That instruction is the `approved: true` in PACKS,
+src/content/assets.ts.
+
+Source sheet
+------------
+
+    docs/references/Futuristic Pixel Lab Asset Atlas.png      1448 x 1086
+
+Kept in the repository as the master. The files beside this licence are cut out
+of it by tools/slice-objects.mjs, which de-fringes the semi-transparent matte,
+finds the objects, and crops each to its own largest connected shape. Re-running
+that tool regenerates every PNG here from the master, so these files are derived
+and not sources: edit the sheet, not the slices.
+
+Note on the artwork
+-------------------
+
+Like the harbour sheets these are continuous-tone illustrations of pixel art
+rather than true pixel art: no pixel grid, tens of thousands of colours. They
+are placed at a fraction of their drawn size and never resampled upwards. See
+docs/references/README.md and STYLE_GUIDE.md section 12.
+
+Note on what these pictures are NOT
+-----------------------------------
+
+They are scenery. A sprite called `l-sequencer` is a picture of a machine; it
+does not produce a reading, and nothing in this game may make it appear to.
+Everything a student is meant to read is DOM text with a copy button, never
+pixels — see AGENTS.md section 3 — and nothing in the game interprets a sequence
+for them — section 2. A picture of an instrument that printed an answer would
+break both rules at once.

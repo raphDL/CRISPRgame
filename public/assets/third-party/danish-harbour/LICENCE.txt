@@ -20,16 +20,23 @@ the pack for use (`approved: true` in PACKS, src/content/assets.ts).
 Source sheets
 -------------
 
-    docs/references/1890s Danish Harbor Pixel Asset Sheet.png   1536 x 1024
+    docs/references/1890s Danish Harbor Pixel Asset Sheet.png            1536 x 1024
+    docs/references/Danish Village Terrain and Character Sprite Sheet.png 1536 x 1024
+    docs/references/Danish Coastal Village Terrain Tileset.png           1448 x 1086
 
-Kept in the repository as the master. The files beside this licence are cut out
-of it by tools/slice-pack.mjs, which de-fringes the semi-transparent matte and
-then crops each object to its own largest connected shape. Re-running that tool
-regenerates every PNG here from the master, so these files are derived and not
-sources: edit the sheet, not the slices.
+All three from the same author and the same session, and all covered by this
+statement. They are kept in the repository as the masters, and every PNG beside
+this licence is cut out of one of them:
 
-The two terrain sheets in docs/references/ are from the same author and the same
-session, and are covered by this same statement. They are not yet sliced.
+    tools/slice-pack.mjs      the harbour objects
+    tools/slice-terrain.mjs   quay-tiles.png and the nine character sheets
+    tools/slice-coast.mjs     coast-tiles.png
+
+Re-running those tools regenerates every PNG here from the masters, so these
+files are derived and not sources: edit the sheet, not the slices.
+
+The interior and laboratory sheets from the same session have packs and licence
+files of their own, beside their own slices.
 
 Note on the artwork
 -------------------

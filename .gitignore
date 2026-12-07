@@ -5,3 +5,6 @@ dist-editor/
 .DS_Store
 
 __pycache__/
+
+# --report overlays from the slicing tools: 3 MB each, regenerated on demand
+docs/references/_slices*.png

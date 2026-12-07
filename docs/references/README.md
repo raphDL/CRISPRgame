@@ -42,13 +42,57 @@ together). Those are fixable by tightening the merge distance.
 
 1536 × 1024, RGBA. Ground tiles (grass, dirt, sand, cobble, mossy cobble, planks),
 three water frames, shore-with-foam, cliff edges, autotile sets, rocks, plants,
-stone walls, and nine characters at four rows × three columns.
+stone walls, and **nine characters** at four rows × three columns.
+
+Sliced by `tools/slice-terrain.mjs` into `quay-tiles.png` and nine 64 × 96 actor
+sheets. All nine are in the manifest and in the editor's People palette.
+
+## `Cozy Old-World Interior Asset Sheet.png`
+
+1536 × 1024, RGBA. Seventy-four objects: wall sections, doors, windows, a
+fireplace and a stove, five floor swatches, four rugs, beds, cases, a dresser,
+a long-case clock, tables and seating, stores and vessels, pictures, lamps and
+plants.
+
+Sliced by `tools/slice-objects.mjs` into the **`old-world-interior`** pack.
+
+## `Futuristic Pixel Lab Asset Atlas.png`
+
+1448 × 1086, RGBA. Ninety-one objects: structure, floor and hazard panels,
+cabinets and cold storage, benches and seating, ten large instruments, screens
+and readouts, bench-top glassware and consumables, cases and services.
+
+Sliced by `tools/slice-objects.mjs` into the **`field-laboratory`** pack.
+
+**These are scenery.** A sprite called `l-sequencer` is a picture of a machine.
+It does not produce a reading, and nothing in this game may make it appear to:
+everything a student reads is DOM text (AGENTS.md §3) and nothing in the game
+interprets a sequence for them (§2).
 
 ## `Danish Coastal Village Terrain Tileset.png`
 
-1448 × 1086, RGBA. Wang/blob autotile sets for grass, dirt, cobble, sand and
-water. **Carries bright red, green, yellow and cyan fringing** around most tiles —
-chroma-key or generation artefacts. Not usable without heavy repair.
+1448 × 1086, RGBA. Eleven materials, each a 3 × 3 patch of fill variants inside
+one ragged border, with authored border strips and corner pieces beside it.
+
+An earlier note here said it "carries bright red, green, yellow and cyan
+fringing … not usable without heavy repair." **That was measured wrong.** Those
+pixels are real but they live entirely below alpha 40: at alpha ≥ 40 there are
+17 garish pixels in 832 000, and the de-fringe pass discards the rest before
+anything else runs. The sheet is fine.
+
+Sliced by `tools/slice-coast.mjs` into `coast-tiles.png`: the centre cell of
+each patch — the only one of the nine with no border drawn into it — plus
+generated stencil fringes for the five materials that spill.
+
+**What is not taken, and why.** The loose border strips and corner pieces are
+*authored transition art*, which is the thing STYLE_GUIDE §14 says would fix the
+one honest weakness of the stencil fringes. Wiring them in is not a slicing job:
+the sheet has no pixel grid (a cell is 80 × 67 in one patch and 65 × 45 in
+another), the pieces are sized to no cell at all, and there is no bottom strip,
+so the sixteen masks would have to be composed from flips and overlays and then
+judged by eye, per material, against a real coastline. That is a milestone with
+a visual verdict in it, and it would change how the quay looks — so it is the
+instructor's call, not a side effect of an import.
 
 ---
 
@@ -64,11 +108,17 @@ chroma-key or generation artefacts. Not usable without heavy repair.
 | scale agreement | terrain tile ≈ 124 px, character ≈ 78 px tall | A character is **0.6 of a tile tall**. In a top-down RPG a character should be about 1.5 tiles. The sheets disagree with each other about scale. |
 
 **Settled on 7 December 2026.** The instructor confirmed these are their own work
-and approved the pack; the harbour sheet and the village sheet are now cut up by
-`tools/slice-pack.mjs` and `tools/slice-terrain.mjs` into
-`public/assets/third-party/danish-harbour/`, and the quay is built on them at a
-64 px grid so the art is placed at roughly 1:1. See STYLE_GUIDE §13. The coastal
-village tileset is still unused — its colour fringing has not been repaired.
+and approved them. All five sheets are now sliced — `npm run assets:slice` — into
+three packs, and every slice is in the manifest:
+
+| pack | from | what |
+|---|---|---|
+| `danish-harbour` | harbour, village terrain, coastal terrain | 51 objects, 2 tilesets, 9 characters |
+| `old-world-interior` | interior sheet | 74 objects |
+| `field-laboratory` | lab atlas | 91 objects |
+
+The quay is built on them at a 64 px grid so the art is placed at roughly 1:1.
+See STYLE_GUIDE §13 and §16.
 
 So: these are AI-generated illustrations *of* pixel art. As art direction they are
 a large step forward and the content list is close to exactly right. As assets they

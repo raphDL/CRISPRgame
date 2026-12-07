@@ -46,8 +46,9 @@ GitHub Pages and will work.
 npm run editor     # a visual world editor, at /editor.html
 ```
 
-Paint terrain, place objects from the asset manifest, nudge decorations off the
-grid, stand villagers about the place, and play-test the result in the real game.
+Paint terrain, place 225 supplied objects — harbour, cottage interior, field
+laboratory — nudge decorations off the grid, stand any of nine villagers about
+the place, and play-test the result in the real game.
 Maps are plain JSON in one format that both the editor and the game read. The
 editor can say *which* villager somebody is; it has no box for writing them a
 line, because dialogue is written against the withholding discipline in

@@ -74,6 +74,16 @@ export interface Atlas {
  * First match wins, so the order of this list is the rule.
  */
 const CATEGORIES: Array<[string, RegExp]> = [
+  // The two auto-sliced packs carry a prefix, so they are matched first and by
+  // prefix. Without this a laboratory bench lands under "Fixtures" with the
+  // village furniture, because the word "bench" is in both.
+  ['Interior — structure', /^i-(wall|post|door|window|floor|rug|fireplace|stove)/],
+  ['Interior — furniture', /^i-(bed|nightstand|table|wardrobe|dresser|bookcase|cabinet|clock|chair|stool|bench|washstand|chest|shelf)/],
+  ['Interior — household', /^i-/],
+  ['Laboratory — structure', /^l-(wall|pillar|door|window|vent|floor|panel|pad|grille|hatch|monitor|fan)/],
+  ['Laboratory — furniture', /^l-(cabinet|lockers|drawers|shelf|sink|bench|fume|freezer|fridge|desk|trolley|table|stool|chair)/],
+  ['Laboratory — instruments', /^l-(sequencer|thermocycler|centrifuge|microscope|safety|incubator|liquid|robot|growth|workstation|screen|console|sampler|reader|rack|light|lamp)/],
+  ['Laboratory — bench and stores', /^l-/],
   ['Buildings', /house|cottage|barn|shed|loft|church|smithy|tavern|fishhouse/],
   ['Docks & water', /dock|pier|jetty|slip|bollard|quay-?deck/],
   ['Boats', /boat|smack|dinghy|skiff/],
@@ -81,6 +91,23 @@ const CATEGORIES: Array<[string, RegExp]> = [
   ['Nature', /tree|bush|shrub|rock|stone|grass|flower|reed|hedge/],
   ['Fixtures', /lamp|lantern|sign|post|well|fence|gate|bench|cart|wheel/],
   ['Other', /./],
+];
+
+/*
+ * Display order, which is NOT the matching order above.
+ *
+ * Matching has to try the prefixed packs first, because "bench" appears in the
+ * harbour's keyword list and in both of the prefixed packs. Display wants the
+ * opposite: the outdoor pack is what most maps are built from, so it goes at
+ * the top and the two indoor packs follow. A category not named here keeps its
+ * place in the matching order, so adding a pack cannot make it invisible.
+ */
+const ORDER = [
+  'Buildings', 'Docks & water', 'Boats', 'Market & gear', 'Nature', 'Fixtures',
+  'Interior — structure', 'Interior — furniture', 'Interior — household',
+  'Laboratory — structure', 'Laboratory — furniture', 'Laboratory — instruments',
+  'Laboratory — bench and stores',
+  'Other',
 ];
 
 function categoryOf(key: string): string {
@@ -191,7 +218,12 @@ export async function loadAtlas(base = './'): Promise<Atlas> {
     });
   }
 
-  const order = CATEGORIES.map(([n]) => n);
+  const listed = CATEGORIES.map(([n]) => n);
+  const rank = (n: string) => {
+    const i = ORDER.indexOf(n);
+    return i < 0 ? ORDER.length + listed.indexOf(n) : i;
+  };
+  const order = [...new Set([...listed])].sort((a, b) => rank(a) - rank(b));
   const grouped = new Map<string, PropEntry[]>();
   for (const p of props.values()) {
     const list = grouped.get(p.category) ?? [];

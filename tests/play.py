@@ -343,6 +343,8 @@ try:
     check("and face the way they were pointed", b.js("return __w.npcs[0].dir;")=="left")
     check("a person blocks their cell, so you cannot walk through one",
           b.js("return __w.canStand(10, 5);") is False)
+    check("naming a villager does NOT change how they are drawn",
+          b.js("return __w.npcs.map(n => n.npc.sprite);")==[sprite, sprite])
     check("one who names a villager borrows that villager's name AND their lines",
           b.js("""const n=__w.npcs[1].npc;
                   return [n.name.length > 0, n.lines.length > 0];""")==[True, True])

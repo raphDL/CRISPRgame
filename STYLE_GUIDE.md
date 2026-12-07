@@ -650,3 +650,93 @@ they block it.
     line in `src/content/npcs.ts` was written against what a case deliberately
     withholds; a tool that could type atmosphere into a world could leak a case
     without anybody noticing, because it would read as atmosphere.
+
+---
+
+## 16. The rest of the supplied sheets (7 December 2026)
+
+§13 integrated one of the five reference sheets. This is the other four, plus
+the eight characters that were on a sheet already in use and had been left
+behind.
+
+### Nine characters, not one
+
+`tools/slice-terrain.mjs` had been cutting ONE person out of the village sheet.
+It holds nine, all to the same contract: three poses per facing, four bands,
+laid out by eye so no two rows share a column position.
+
+Rather than write down 108 rectangles, the four bands are hand-measured and the
+27 column runs per band are found by looking at the alpha.
+
+38. **Detection is safer than a table when it can fail loudly.** The slicer
+    demands exactly 27 runs per band and throws otherwise. A table of 108
+    numbers has no such property: get one wrong and a character is cut in half
+    and nobody notices until they walk.
+
+They are named for what they are **wearing** — `folk-skipper`, `folk-coat` —
+not for a job.
+
+39. **A filename is not a casting decision.** The artwork does not say who
+    these people are. `folk-maid` is a costume; whether she is Mother Bruun is
+    a question for `src/content/npcs.ts`, which is where identity and dialogue
+    live and where the withholding discipline is enforced.
+
+The game follows: `spawnWorldNpcs` draws a person with the sprite **the world
+file gives**, and takes only their name and lines from `npcs.ts`. It used to
+inherit the sprite with the identity, which put a 16 px villager on a 64 px map
+the moment you said who somebody was.
+
+### Two packs of objects, sliced automatically
+
+The interior sheet (74 objects) and the laboratory atlas (91) are laid out on
+clean rows with real gaps, so `tools/slice-objects.mjs` finds every object and
+the tables carry only **names**, in reading order.
+
+40. **Reading order is grown from vertical overlap, not from y.** Objects in a
+    row sit on a shared baseline, not a shared top: a fireplace starts 40 px
+    above the stove beside it. Sorting on y interleaves two rows; bucketing y
+    into bands puts the fireplace in the row above its own.
+
+Each table declares how many objects its sheet holds and the script stops if
+detection disagrees, so a mis-slice is a crash rather than a quietly wrong
+barrel.
+
+Their manifest entries are **generated** (`tools/make-prop-manifest.mjs`), from
+the PNG sizes plus four per-kind decisions — ground, hung, wide, solid.
+
+41. **Generate a manifest when the judgements are per-kind, not per-object.**
+    The harbour's 51 entries were written by hand because every one needed a
+    decision. These 165 need four decisions. Hand-writing them would bury the
+    four in a wall of near-identical literals and let the sizes drift from the
+    files.
+
+**The scale decision, which is the one to argue with.** Both sheets draw their
+furniture larger than their own 64 px grid implies — a chair comes out 58 × 112,
+which beside the 43 × 80 character puts the chair's back above the sitter's
+head. So objects are drawn at **0.6** and ground textures at 1.0. It is one
+number, `OBJECT_SCALE`, and it is per pack.
+
+### A second tileset, and what was left on the table
+
+The coastal sheet was recorded in `docs/references/README.md` as unusable for
+its colour fringing. That measurement was wrong: the garish pixels are all below
+alpha 40 and the de-fringe pass discards them. At alpha ≥ 40 there are 17 of
+them in 832 000.
+
+42. **Measure the pixels you will actually keep.** A statistic over every pixel
+    in a soft-matted sheet is a statistic about the matte.
+
+`tools/slice-coast.mjs` takes the centre cell of each of its eleven 3 × 3
+patches — the only cell with no border drawn into it — and fringes five of them
+with the usual stencils.
+
+Its **authored** border strips and corner pieces are not used, and that is
+deliberate. They are exactly what §14 says would fix the stencils' one weakness,
+and using them is not a slicing job: no pixel grid (a cell is 80 × 67 in one
+patch and 65 × 45 in another), pieces sized to no cell, and no bottom strip, so
+the sixteen masks would have to be composed from flips and overlays and judged
+by eye per material against a real coastline.
+
+43. **An import must not quietly become an art-direction change.** Wiring those
+    pieces in would change how the quay looks. That is a milestone with a visual
+    verdict in it, and the verdict is the instructor's.

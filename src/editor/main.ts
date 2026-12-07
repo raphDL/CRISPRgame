@@ -330,7 +330,7 @@ function buildLibrary() {
         + `\n${e.asset.collision.length} cell(s) blocked`;
       b.append(thumbnail(e));
       const label = document.createElement('span');
-      label.textContent = e.asset.key.replace(/^q-/, '');
+      label.textContent = e.asset.key.replace(/^[qil]-/, '');
       b.append(label);
       b.addEventListener('click', () => {
         libraryKey = e.asset.key;
@@ -349,9 +349,15 @@ function buildLibrary() {
    * the way the game makes them walk and face — the editor is not inventing a
    * second kind of person.
    */
+  /*
+   * Biggest first, because the real trap here is scale: the supplied cast is
+   * 64x96 and the generated village cast is 16x24, and a 16 px person dropped
+   * on a 64 px map is a speck. Sorting by height puts the ones that match the
+   * quay's artwork at the top, and the tooltip gives the pixel size.
+   */
   const people = [...atlas.actors.values()]
     .filter((a) => !q || a.name.toLowerCase().includes(q))
-    .sort((a, b2) => a.name.localeCompare(b2.name));
+    .sort((a, b2) => b2.frameHeight - a.frameHeight || a.name.localeCompare(b2.name));
   if (people.length) {
     const sec = document.createElement('div');
     sec.className = 'cat';
@@ -533,11 +539,10 @@ function buildPersonFields(host: HTMLElement, sel: Sel, n: WorldNpc) {
     who.append(o);
   }
   who.addEventListener('change', () => {
-    const id = who.value || undefined;
-    const v = atlas.villagers.find((x) => x.id === id);
-    // Taking somebody's identity takes their appearance with it, which is what
-    // anyone picking "Mother Bruun" from a list means by it.
-    patch(sel, { npc: id, ...(v ? { sprite: v.sprite } : {}) });
+    // Identity only. The sprite stays whatever was placed: the village cast is
+    // drawn at 16 px, and inheriting their sheet would shrink a person to a
+    // thumbnail the moment you said who they were on a 64 px map.
+    patch(sel, { npc: who.value || undefined });
   });
   host.append(field('who', who));
 
