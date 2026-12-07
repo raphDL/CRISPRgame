@@ -122,6 +122,10 @@ public/assets/    generated PNGs. Ordinary images: open them, paint over them,
 
 src/content/      DATA ONLY. No logic, no imports from src/game.
   palette.ts        every colour in the game
+  assets.ts         THE ASSET MANIFEST. Every file, its size, frames, origin,
+                    collision, depth and animation. `source: 'authored'` means the
+                    generators must not write it, --force included.
+  harbour.ts        the 32 px prototype scene: materials, props, composition
   village.ts        the 32×32 ground and props as character art, plus the spawn
   buildings.ts      one row per building: where it stands, its kit, its windows
   interiors.ts      one 13×10 room per building
@@ -135,6 +139,7 @@ src/game/         the engine. Knows nothing about CFTR or the nineteenth century
   scenes/WorldScene.ts  the village and every interior, in one scene
   systems/maps.ts       character art → tiles and a passability grid
   systems/buildings.ts  stamps a building's courses, with the right anchors
+  systems/terrain.ts    materials → tiles, and the fringes between them
   systems/answers.ts    normalisation and hashed checking
   systems/clock.ts      day and night
   systems/weather.ts    fronts of rain and sea fog, passing over minutes
@@ -162,6 +167,9 @@ made once.
 | **A character** | Append to `NPCS` in `src/content/npcs.ts`. For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
 | **A building** | A kit in `HOUSE_STYLES` (`tools/make-tiles.mjs`) + `npm run assets`, a row in `BUILDINGS` (`src/content/buildings.ts`), and a room under the same `id` in `interiors.ts`. The engine stamps the courses and derives the door; nothing in `src/game/` changes. |
 | **A tile** | Add a painter to `tools/make-tiles.mjs` and **append** it to `TILES` — never reorder, or every existing map scrambles. Run `npm run assets`. |
+| **A prop** (anything bigger than a tile) | A painter in `tools/make-harbour.mjs`, an entry in `PROPS` in `src/content/assets.ts` giving its size, origin, collision and depth, and one line in a scene's `PLACEMENTS`. Nothing in `src/game/` changes. |
+| **Hand-drawn artwork** | Draw it to the manifest's dimensions, drop it in `public/assets/`, set that entry's `source` to `'authored'`. The generators will not touch it, `--force` included. |
+| **A terrain material** | An entry in the scene's `MATERIALS` with a priority, plus `<name>Edge0..15` and `<name>Corner0..3` fringe tiles in the tileset. See STYLE_GUIDE §10. |
 | **An investigation** | A new file shaped like `src/content/investigation.ts`. Compute hashes with `node -e "console.log(require('crypto').createHash('sha256').update('ANSWER').digest('hex'))"`. |
 | **An instrument** | A readout block in the investigation's `samples`, and a link in `tools`. It displays; it does not interpret. |
 | **A historical period** | A palette in `palette.ts` and a tileset variant. The engine does not know what century it is. |

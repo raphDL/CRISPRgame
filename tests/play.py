@@ -202,6 +202,47 @@ try:
     b.js("document.querySelector('#btn-sound').click();", settle=0.3)
 
     check("no console errors after playing", not b.errors, b.errors[:2])
+
+    # ── the harbour prototype ──
+    # A separate place at a different resolution. It must not need any of the above
+    # to change, which is the whole claim the asset manifest makes.
+    b.goto("http://localhost:5173/?place=harbour", settle=3.5)
+    check("the harbour loads with no console errors", not b.errors, b.errors[:2])
+    check("it says where you are",
+          b.js("return document.querySelector('#hud-place').textContent;")=="Saltvik harbour")
+    check("it draws at 32 pixels to the tile", b.js("return __w.T;")==32)
+    check("and the village is still 16",
+          b.js("__w.visit('village'); return __w.T;")==16)
+    b.js("__w.visit('harbour');", settle=1.2)
+    check("the camera distance is still a whole number",
+          b.js("return Number.isInteger(__w.cameras.main.zoom);"),
+          b.js("return __w.cameras.main.zoom;"))
+    check("the whole harbour is on screen in overview",
+          b.js("""__w.setView('overview');
+                 const c=__w.cameras.main;
+                 return __w.map.width*__w.T*c.zoom <= c.width+1
+                     && __w.map.height*__w.T*c.zoom <= c.height+1;"""))
+    b.js("__w.setView('explore');", settle=0.6)
+    check("the sea is not one repeated tile",
+          b.js("""const g=__w.map.ground; const s=new Set();
+                 for (const r of g) for (const c of r) if (!c.walk) s.add(c.index);
+                 return s.size;""")>=3)
+    check("the pier can be walked out on",
+          b.js("""__w.teleport(12,9);
+                 let n=0; for (let y=9;y<18;y++) if (__w.map.passable[y][12]) n++;
+                 return n;""")==9)
+    check("and you cannot walk off the side of it",
+          b.js("return __w.map.passable[14][9] || __w.map.passable[14][15];") is False)
+    check("the props are placed, not painted into the map",
+          b.js("return __w.propSprites.length;")>=25)
+    check("the fishing house blocks the ground it stands on",
+          b.js("return __w.map.passable[5][3] || __w.map.passable[5][4] || __w.map.passable[5][5];")
+          is False)
+    check("terrain boundaries are drawn with fringes, not tile edges",
+          b.js("""let n=0; const g=__w.groundLayer.list;
+                 for (const o of g) if (o.depth===1) n++;
+                 return n;""")>40)
+    check("no console errors in the harbour", not b.errors, b.errors[:2])
 finally:
     print(f"\n{ok} passed, {fail} failed")
     b.close()

@@ -13,6 +13,10 @@
 
 import Phaser from 'phaser';
 import { TILE, TILE_SIZE } from '../../content/tile-index';
+import { HARBOUR as HTILE } from '../../content/harbour-index';
+import { HARBOUR } from '../../content/harbour';
+import { buildTerrain, type TerrainGrid } from '../systems/terrain';
+import { prop as propAsset } from '../../content/assets';
 import { parseMap, type ParsedMap, type LegendEntry } from '../systems/maps';
 import {
   GROUND, OBJECTS, GROUND_LEGEND, OBJECT_LEGEND, DOORS, SPAWN, BUILDINGS,
@@ -25,7 +29,6 @@ import { Weather } from '../systems/weather';
 import { bus } from '../systems/bus';
 import { audio } from '../systems/audio';
 
-const T = TILE_SIZE;
 const WALK_MS = 170;          // one tile
 const DIR = { down: 0, left: 1, right: 2, up: 3 } as const;
 type DirName = keyof typeof DIR;
@@ -46,6 +49,16 @@ const FAMILY: Record<string, { first: number; count: number; speed: 'sea' | 'lea
   candle: { first: TILE.candle0, count: 2, speed: 'fast' },
 };
 
+/**
+ * The harbour's animated families. A second table rather than more entries in the
+ * one above, because the indices belong to a different tilesheet and mixing them
+ * would mean a family could be looked up against the wrong sheet and silently draw
+ * the wrong picture.
+ */
+const HARBOUR_FAMILY: Record<string, { first: number; count: number; speed: 'sea' | 'leaf' | 'fast' }> = {
+  harbourWater: { first: HTILE.water0, count: 4, speed: 'sea' },
+};
+
 interface Actor {
   sprite: Phaser.GameObjects.Sprite;
   tx: number;
@@ -64,7 +77,16 @@ export class WorldScene extends Phaser.Scene {
   private inside = false;
   private groundLayer!: Phaser.GameObjects.Container;
   private objectLayer!: Phaser.GameObjects.Container;
-  private animatedTiles: Array<{ img: Phaser.GameObjects.Image; family: string }> = [];
+  /**
+   * `first` lets a cell animate from its OWN base frame rather than from a fixed
+   * index in the family table. Water has three variants scattered across the sea so
+   * it does not read as one repeated stamp, and each variant carries its own four
+   * frames — so "which frame is frame zero" is a property of the cell, not of the
+   * family.
+   */
+  private animatedTiles: Array<{
+    img: Phaser.GameObjects.Image; family: string; first?: number;
+  }> = [];
   /** Tiles that change after dark: windows lighting up, lamps coming on. */
   private nightTiles: Array<{ img: Phaser.GameObjects.Image; day: number; night: number }> = [];
   private glows: Phaser.GameObjects.Image[] = [];
@@ -84,6 +106,21 @@ export class WorldScene extends Phaser.Scene {
   weather!: Weather;
   private nightLayer!: Phaser.GameObjects.Rectangle;
   private blocked = false;
+  /**
+   * Pixels per tile in the place currently loaded.
+   *
+   * It used to be a module constant, because there was one tileset and it was 16 px.
+   * The harbour is 32, and the logical grid is unchanged — a tile is still a tile and
+   * the map is still square, there are simply twice as many pixels in each cell. Every
+   * position, camera distance and hit test reads this, so a place can bring its own
+   * resolution and nothing else has to know.
+   */
+  private T: number = TILE_SIZE;
+  /** Which tileset and which character sheet the loaded place draws from. */
+  private tileset = 'tiles';
+  private actorSheet = 'actor-investigator';
+  /** Props: whole pictures bigger than a tile. Empty in the 16 px village. */
+  private propSprites: Phaser.GameObjects.Image[] = [];
 
   constructor() {
     super('world');
@@ -100,7 +137,14 @@ export class WorldScene extends Phaser.Scene {
       .setScrollFactor(0.0001);
 
     this.weather = new Weather(this);
-    this.loadPlace('village', SPAWN.x, SPAWN.y);
+    /*
+     * The harbour prototype is opened with ?place=harbour rather than from inside
+     * the game. It is a visual benchmark, not a location in the investigation, and
+     * putting a door to it in the village would make it part of the story.
+     */
+    const want = new URLSearchParams(window.location.search).get('place');
+    if (want === 'harbour') this.loadPlace('harbour', HARBOUR.spawn.x, HARBOUR.spawn.y);
+    else this.loadPlace('village', SPAWN.x, SPAWN.y);
 
     this.keys = this.input.keyboard!.addKeys(
       'W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SPACE,ESC',
@@ -135,13 +179,29 @@ export class WorldScene extends Phaser.Scene {
     bus.on('view:toggle', () => this.toggleView());
   }
 
+  /** Open a place by name. Used by ?place=, and by the screenshot harness. */
+  visit(id: string) {
+    const spawn = id === 'harbour' ? HARBOUR.spawn : SPAWN;
+    this.loadPlace(id, spawn.x, spawn.y);
+    this.setView(this.view);
+  }
+
   /** Put the player somewhere, for tests and for arriving through a door. */
   teleport(tx: number, ty: number) {
     this.path = [];
     this.player.tx = tx;
     this.player.ty = ty;
-    this.player.sprite.setPosition(tx * T + T / 2, ty * T + T / 2 - 4).setDepth(10 + ty + 0.5);
+    this.player.sprite.setPosition(tx * this.T + this.T / 2, ty * this.T + this.T / 2 - this.lift()).setDepth(10 + ty + 0.5);
   }
+
+  /**
+   * How far a character's feet sit above the centre of their tile.
+   *
+   * A quarter of a tile. It was a flat 4 px, which is a quarter of 16 and a
+   * twelfth of 32 — at harbour scale the investigator stood with his heels in the
+   * middle of the cell behind him.
+   */
+  private lift() { return Math.round(this.T / 4); }
 
   /** Turn on the spot without moving. */
   face(dir: DirName) {
@@ -165,9 +225,9 @@ export class WorldScene extends Phaser.Scene {
   private zoomFor(mode: 'overview' | 'explore') {
     const { width, height } = this.scale.gameSize;
     if (mode === 'overview') {
-      const span = Math.max(this.map?.width ?? 32, this.map?.height ?? 32) * T;
+      const span = Math.max(this.map?.width ?? 32, this.map?.height ?? 32) * this.T;
       // leave a tile of air round the edge so the village sits in the window
-      return Math.max(1, Math.floor(Math.min(width, height - 64) / (span + T * 2)));
+      return Math.max(1, Math.floor(Math.min(width, height - 64) / (span + this.T * 2)));
     }
     // A wider reference frame than the old 320x208, which was so tight that the
     // player saw four houses and no context.
@@ -175,8 +235,8 @@ export class WorldScene extends Phaser.Scene {
     // A room is a tenth the area of the village. At the village's zoom it sits in
     // the middle of the window like a postage stamp, so a small map is allowed to
     // come closer — up to 4x, past which the pixels are the subject.
-    const mapW = (this.map?.width ?? 32) * T;
-    const mapH = (this.map?.height ?? 32) * T;
+    const mapW = (this.map?.width ?? 32) * this.T;
+    const mapH = (this.map?.height ?? 32) * this.T;
     const fit = Math.floor(Math.min(width / mapW, (height - 120) / mapH));
     return Math.min(4, Math.max(base, fit));
   }
@@ -210,11 +270,40 @@ export class WorldScene extends Phaser.Scene {
       this.tweens.killTweensOf(a.sprite);
       a.sprite.destroy();
     }
+    for (const p of this.propSprites) p.destroy();
+    this.propSprites = [];
     this.animatedTiles = [];
     this.nightTiles = [];
     this.glows = [];
     this.wasNight = null;
     this.npcs = [];
+
+    /*
+     * The harbour is the prototype for the new art direction, and it is loaded by a
+     * branch of its own rather than by being forced into the village's map format.
+     * It is built from MATERIALS, not tiles (see systems/terrain.ts), it draws from
+     * a 32 px tileset, and its scenery is whole pictures rather than cells. None of
+     * that is true of the village, and pretending otherwise would mean one format
+     * doing two jobs badly.
+     */
+    if (id === 'harbour') {
+      this.T = HARBOUR.tileSize;
+      this.tileset = HARBOUR.tileset;
+      this.actorSheet = HARBOUR.actor;
+      this.inside = false;
+      this.loadHarbour();
+      this.spawnPlayer(tx, ty);
+      this.frameCamera();
+      this.weather.setWorld(this.map.width * this.T, this.map.height * this.T);
+      this.weather.setEnabled(true);
+      audio.setBed('outside');
+      bus.emit('place', HARBOUR.name);
+      return;
+    }
+
+    this.T = TILE_SIZE;
+    this.tileset = 'tiles';
+    this.actorSheet = 'actor-investigator';
 
     const inside = id !== 'village';
     this.inside = inside;
@@ -255,7 +344,7 @@ export class WorldScene extends Phaser.Scene {
     this.spawnPlayer(tx, ty);
 
     this.frameCamera();
-    this.weather.setWorld(this.map.width * T, this.map.height * T);
+    this.weather.setWorld(this.map.width * this.T, this.map.height * this.T);
     this.weather.setEnabled(!inside);
     audio.setBed(inside ? 'inside' : 'outside');
   }
@@ -272,8 +361,8 @@ export class WorldScene extends Phaser.Scene {
    */
   private frameCamera() {
     const cam = this.cameras.main;
-    const mapW = this.map.width * T;
-    const mapH = this.map.height * T;
+    const mapW = this.map.width * this.T;
+    const mapH = this.map.height * this.T;
     const viewW = cam.width / cam.zoom;
     const viewH = cam.height / cam.zoom;
 
@@ -305,17 +394,111 @@ export class WorldScene extends Phaser.Scene {
    */
   private paintBuildingShadows() {
     for (const b of BUILDINGS) {
-      const bottom = (b.y + 3 + b.storeys) * T;
+      const bottom = (b.y + 3 + b.storeys) * this.T;
       const strip = this.add
-        .rectangle(b.x * T + 1, bottom, b.w * T - 2, 3, 0x14233A, 0.3)
+        .rectangle(b.x * this.T + 1, bottom, b.w * this.T - 2, 3, 0x14233A, 0.3)
         .setOrigin(0, 0)
         .setDepth(9.5);
       this.objectLayer.add(strip);
       const soft = this.add
-        .rectangle(b.x * T + 3, bottom + 3, b.w * T - 6, 2, 0x14233A, 0.16)
+        .rectangle(b.x * this.T + 3, bottom + 3, b.w * this.T - 6, 2, 0x14233A, 0.16)
         .setOrigin(0, 0)
         .setDepth(9.5);
       this.objectLayer.add(soft);
+    }
+  }
+
+  /**
+   * Build and draw the harbour.
+   *
+   * Two passes over the terrain — bases, then every fringe over the top — and then
+   * the props. The fringes have to be a second pass rather than being drawn with
+   * each cell: a fringe belongs to the material spilling IN, so it must land on top
+   * of a neighbour that may not have been drawn yet.
+   */
+  private loadHarbour() {
+    const tile = (n: string) => {
+      const i = (HTILE as Record<string, number>)[n];
+      if (i === undefined) throw new Error(`unknown harbour tile "${n}" — run \`npm run assets\``);
+      return i;
+    };
+    const grid: TerrainGrid = buildTerrain(
+      HARBOUR.terrain,
+      HARBOUR.materials as Record<string, Parameters<typeof buildTerrain>[1][string]>,
+      tile,
+    );
+
+    // Adapt to the shape the rest of the scene already understands. The object
+    // layer is empty: in the harbour everything that stands up is a prop.
+    const empty = () => ({ index: -1, walk: true, anchor: 0, night: -1 });
+    this.map = {
+      width: grid.width,
+      height: grid.height,
+      ground: grid.cells.map((row) => row.map((c) => ({
+        index: c.base, walk: c.walk, anchor: 0, night: -1, animate: c.animate,
+      }))),
+      objects: grid.cells.map((row) => row.map(() => empty())),
+      passable: grid.cells.map((row) => row.map((c) => c.walk)),
+    };
+
+    for (let y = 0; y < grid.height; y += 1) {
+      for (let x = 0; x < grid.width; x += 1) {
+        const cell = grid.cells[y][x];
+        const img = this.add.image(x * this.T, y * this.T, this.tileset, cell.base)
+          .setOrigin(0);
+        this.groundLayer.add(img);
+        if (cell.animate) {
+          this.animatedTiles.push({ img, family: cell.animate, first: cell.base });
+        }
+      }
+    }
+    // the fringes, over everything
+    for (let y = 0; y < grid.height; y += 1) {
+      for (let x = 0; x < grid.width; x += 1) {
+        for (const o of grid.cells[y][x].overlays) {
+          const img = this.add.image(x * this.T, y * this.T, this.tileset, o).setOrigin(0);
+          img.setDepth(1);
+          this.groundLayer.add(img);
+        }
+      }
+    }
+
+    this.paintProps();
+  }
+
+  /**
+   * Props: whole pictures, placed on a tile and sorted by where they stand.
+   *
+   * The depth contract is the same one every tall thing in this game obeys —
+   * (row + anchor), with the player at +0.5 — so a prop and a map cell can stand on
+   * the same row and sort against each other correctly. A prop's collision comes
+   * from the manifest rather than from the map, which is what lets the same house
+   * be moved one tile left by editing one number.
+   */
+  private paintProps() {
+    for (const place of HARBOUR.props) {
+      const a = propAsset(place.key);
+      const px = place.x * this.T + this.T / 2;
+      const py = place.y * this.T + this.T;
+      const img = this.add.image(px, py, a.key, place.frame ?? 0)
+        .setOrigin(a.origin.x, a.origin.y);
+      if (place.flip) img.setFlipX(true);
+      if (a.ground) {
+        // Walked on, not past: a pier belongs under the player at every row.
+        img.setDepth(2);
+        this.groundLayer.add(img);
+      } else {
+        img.setDepth(10 + place.y + a.depth);
+        this.objectLayer.add(img);
+      }
+      this.propSprites.push(img);
+
+      for (const [dx, dy] of a.collision) {
+        const cx = place.x + dx;
+        const cy = place.y + dy;
+        if (this.map.passable[cy]?.[cx] === undefined) continue;
+        this.map.passable[cy][cx] = false;
+      }
     }
   }
 
@@ -328,7 +511,7 @@ export class WorldScene extends Phaser.Scene {
         ] as const) {
           const cell = layerCells[y][x];
           if (cell.index < 0) continue;
-          const img = this.add.image(x * T, y * T, 'tiles', cell.index).setOrigin(0);
+          const img = this.add.image(x * this.T, y * this.T, this.tileset, cell.index).setOrigin(0);
           if (container === this.objectLayer) {
             // Sort by where the object STANDS, not by where this tile is drawn.
             // A roof three rows above its wall still belongs to the wall's row, and
@@ -345,7 +528,7 @@ export class WorldScene extends Phaser.Scene {
             // Drawn ABOVE the night tint, not below it. A lit window under the tint
             // is a grey window: the one thing that has to stay warm after dark was
             // the one thing being dimmed with everything else.
-            const g = this.add.image(x * T + T / 2, y * T + T * 0.9, 'glow')
+            const g = this.add.image(x * this.T + this.T / 2, y * this.T + this.T * 0.9, 'glow')
               .setDepth(41)
               .setScale(cell.glow)
               .setBlendMode(Phaser.BlendModes.ADD)
@@ -353,7 +536,7 @@ export class WorldScene extends Phaser.Scene {
             this.glows.push(g);
           }
           if (cell.smoke) {
-            const sm = this.add.image(x * T, y * T - T, 'tiles', 0).setOrigin(0)
+            const sm = this.add.image(x * this.T, y * this.T - this.T, this.tileset, 0).setOrigin(0)
               .setDepth(10 + y + cell.anchor + 1);
             this.objectLayer.add(sm);
             this.animatedTiles.push({ img: sm, family: 'smoke' });
@@ -365,7 +548,7 @@ export class WorldScene extends Phaser.Scene {
 
   private spawnPlayer(tx: number, ty: number) {
     const sprite = this.add
-      .sprite(tx * T + T / 2, ty * T + T / 2 - 4, 'actor-investigator', 0)
+      .sprite(tx * this.T + this.T / 2, ty * this.T + this.T / 2 - this.lift(), this.actorSheet, 0)
       .setDepth(10 + ty + 0.5)
       .setOrigin(0.5, 0.7);
     this.player = { sprite, tx, ty, dir: 'down', moving: false };
@@ -376,7 +559,7 @@ export class WorldScene extends Phaser.Scene {
     for (const npc of NPCS) {
       if ((npc.interior ?? undefined) !== interior) continue;
       const sprite = this.add
-        .sprite(npc.x * T + T / 2, npc.y * T + T / 2 - 4, `actor-${npc.sprite}`, 0)
+        .sprite(npc.x * this.T + this.T / 2, npc.y * this.T + this.T / 2 - this.lift(), `actor-${npc.sprite}`, 0)
         .setDepth(10 + npc.y + 0.5)
         .setOrigin(0.5, 0.7);
       const actor: Actor = { sprite, tx: npc.x, ty: npc.y, dir: 'down', moving: false, npc };
@@ -388,7 +571,7 @@ export class WorldScene extends Phaser.Scene {
   /* ───────────────────────── animation ───────────────────────── */
 
   private sheetOf(a: Actor) {
-    return a.npc ? `actor-${a.npc.sprite}` : 'actor-investigator';
+    return a.npc ? `actor-${a.npc.sprite}` : this.actorSheet;
   }
 
   /**
@@ -432,8 +615,8 @@ export class WorldScene extends Phaser.Scene {
     this.playWalk(a);
     this.tweens.add({
       targets: a.sprite,
-      x: nx * T + T / 2,
-      y: ny * T + T / 2 - 4,
+      x: nx * this.T + this.T / 2,
+      y: ny * this.T + this.T / 2 - this.lift(),
       duration: WALK_MS,
       onComplete: () => {
         a.moving = false;
@@ -482,8 +665,8 @@ export class WorldScene extends Phaser.Scene {
   private onClick(p: Phaser.Input.Pointer) {
     if (this.blocked) return;
     const world = this.cameras.main.getWorldPoint(p.x, p.y);
-    const tx = Math.floor(world.x / T);
-    const ty = Math.floor(world.y / T);
+    const tx = Math.floor(world.x / this.T);
+    const ty = Math.floor(world.y / this.T);
 
     // Clicking a person walks you to them and starts the conversation; clicking a
     // door walks you to it and opens it. Clicking the ground just walks.
@@ -618,10 +801,10 @@ export class WorldScene extends Phaser.Scene {
     const leaf = Math.floor(time / 460) % 4;
     const fast = Math.floor(time / 150) % 4;
     for (const t of this.animatedTiles) {
-      const fam = FAMILY[t.family];
+      const fam = FAMILY[t.family] ?? HARBOUR_FAMILY[t.family];
       if (!fam) continue;
       const phase = fam.speed === 'fast' ? fast : fam.speed === 'leaf' ? leaf : sea;
-      t.img.setFrame(fam.first + (phase % fam.count));
+      t.img.setFrame((t.first ?? fam.first) + (phase % fam.count));
     }
   }
 

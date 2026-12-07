@@ -310,3 +310,95 @@ changed without touching anything else.
 Adding a tile is **append-only**: put it at the end of `TILES`. The indices are baked
 into nothing at runtime — `tile-index.ts` is regenerated — but reordering silently
 rewrites every saved map, so don't.
+
+---
+
+## 10. The 32 px direction (harbour prototype)
+
+**Status: a proposal.** The village is still 16 px and still the live art. The
+harbour at `?place=harbour` is a benchmark scene built to a different standard, to
+be approved or rejected before anything else is converted.
+
+### What changed, in order of how much each is worth
+
+1. **Twice the pixels.** 32 x 32 a tile. At 16 px an object can only be a diagram
+   of itself; at 32 there is room for a lit face, a shaded face, a turned edge and
+   a cast shadow. The LOGICAL grid is untouched — a tile is still a tile, movement
+   is still one cell at a time, the map is still square.
+2. **Dark outlines on objects, never on terrain.** Every prop gets a contour in
+   `#231A26`, applied by `outline()` after the shape is drawn rather than by hand.
+   Terrain has none. That contrast is what separates "ground" from "thing standing
+   on the ground" at a glance, and its absence is the main reason the 16 px art
+   reads as programmer graphics.
+3. **Multi-tile props.** A house is one 96 x 128 picture, a pier one 96 x 256. All
+   the interest in a building is at its edges — the overhang, the gable, the plank
+   ends — and tiling forces every edge onto a cell boundary.
+4. **Fringe-based terrain transitions.** See `src/game/systems/terrain.ts`. A cell
+   names a MATERIAL; boundaries are drawn by the higher material spilling over the
+   lower one through sixteen mask tiles plus four corners. Sand fringes onto water
+   with foam. No boundary in the scene falls on a tile edge.
+5. **Separated hues, not just higher saturation.** The sea is turquoise, the grass
+   is green, the granite is warmed off neutral. The rule: **neighbouring materials
+   must differ in HUE, not only in value.**
+
+### Rules specific to 32 px
+
+| | |
+|---|---|
+| tile | 32 x 32 |
+| actor frame | 32 x 48, 6 columns x 4 rows, same row order as 16 px |
+| outline | `#231A26`, objects only |
+| foot lift | a quarter of a tile (`lift()` in WorldScene), never a fixed pixel count |
+| fringe depth | ~10 px for coast and grass, ~5 px for a path |
+
+### Traps found while building it
+
+15. **White noise is not a texture.** Every surface in the first pass was random
+    per pixel and came out as television static. A material reads as grass because
+    it has patches a few pixels across. Use `smooth()` / `fbm()`, never `noise()`
+    alone, for anything covering area.
+16. **Noise must TILE, or variants become a checkerboard.** A field that does not
+    repeat at 32 px gives every tile its own average brightness, so three grass
+    variants laid out across a meadow showed up as visibly darker and lighter
+    squares. `smooth(cells, seed)` wraps its lattice; variants are different
+    SEEDS, never the same field sampled at an offset — an offset of 96 in a field
+    that repeats every 32 lands on exactly the same values.
+17. **A cobbled path is Voronoi, not a lattice.** Stones on a fixed grid are
+    brickwork, which is trap §7.2 arrived at a second time. Scatter the centres
+    and give each pixel to its nearest.
+18. **Fringe amplitude must be low frequency only.** Noise added on top of the
+    boundary profile turns a coastline into a saw blade.
+19. **Hidden structure is not drawn.** The pier's piles were drawn and then the
+    deck was painted over them. Side structure has to sit OUTSIDE the deck.
+20. **A furled sail is one mass.** Boom, bundle and ties at even spacing read as a
+    rope ladder. Thickest amidships, tapering, three ties at uneven intervals.
+21. **A small boat is recognised by its inside.** Drawn in pure side view the
+    dinghy read as a floating log. What makes it a boat is that you can see into
+    the well, across the thwarts, with the pale gunwale running round the rim.
+22. **A hull is a lens, not an ellipse.** Gunwale rising to bow and stern, keel
+    dropping amidships, the two meeting at a point. An ellipse with a pale rim is
+    a saucer.
+23. **Even spacing is an orchard.** Trees distributed evenly across open ground
+    look planted by a program however well each one is drawn. Clump them, and
+    leave the line the eye travels clear.
+
+---
+
+## 11. Replacing the artwork
+
+`src/content/assets.ts` is the manifest. Everything the game loads is described
+there — file, dimensions, frames, origin, collision footprint, depth-sorting
+position, animation — and the engine reads it rather than knowing any of it.
+
+To replace a generated sheet with art drawn in Aseprite, bought, or commissioned:
+
+1. Draw it at the dimensions the manifest gives.
+2. Drop it in `public/assets/`.
+3. Change that entry's `source` from `'generated'` to `'authored'`.
+
+`npm run assets` then skips the file, **and `--force` does not override that.**
+`source: 'authored'` is a declaration, not an observation: `assets.lock.json`'s
+hash check is a safety net for files nobody declared, this is the declaration.
+
+Adding a new prop is an entry in `PROPS` plus a painter in a generator, or just the
+PNG if it is authored. Nothing in `src/game/` changes either way.

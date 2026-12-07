@@ -10,6 +10,17 @@
     "actor-farmer.png": "5ca335f36f882fd54ac5dade5103f666b7bbff08f313303e1958dbdf72ef15b9",
     "actor-smith.png": "895927e135e83b77c67a04cef4b7d570650d74f2e8df5a971f9fbd04c3242cb2",
     "portraits.png": "da988f7aaa24e3de903410a20bd8c52aeae66e740aaffa44936194b91750f142",
-    "glow.png": "87a8c70efc241ba64f2efabb4a4eec2ee65b531b1dde3fc5b331bf3e10ab1e54"
+    "glow.png": "87a8c70efc241ba64f2efabb4a4eec2ee65b531b1dde3fc5b331bf3e10ab1e54",
+    "harbour.png": "b55a6aaa92b47be89fc2a342394da415402a380bf86609567acf2e2270610f1c",
+    "prop-fishhouse.png": "60d43cf73e9896b6fe89b8f2d55b2e3e1e8091ba69de5a90b08dde7c2a17617c",
+    "prop-boat-smack.png": "852eb86a40ce6f388d73bdd0577935e2e78f449fdcf239ab059a390509f52849",
+    "prop-boat-dinghy.png": "6e50c7c568d364a817a6d0a3bd43943f7ad0b12219cbb37ef12c65e635ccd8aa",
+    "prop-netrack.png": "58673dcb431fb1a1863bd059b63fe8966fe64256d07ff410c82ad88aa5ba35fe",
+    "prop-tree-alder.png": "9a6a24db8c8ea7d9471a2b074b4960c90bf3157d7f81f53728e4b49835edfaba",
+    "prop-bush.png": "1594ca0b1d6b5a33d76a949839b15784af39bed8cb99f7a90746b585e81f881d",
+    "prop-smalls.png": "fe51d8d7ee8a28cd385ea184822d796b4c6598f76d1c43838445baebca1c805d",
+    "actor-harbour.png": "86ab02fda1328e48773d565fdeaa36ebb6aa0d77554ada0ba5455fc83f251fe7",
+    "prop-pier.png": "9bffd0140949287844462b8162225e680177b4866c927707be685944045bc142",
+    "prop-rocks.png": "df597878dfcb8bfe158e31e6582ee5cd908885c027f52758bbad6eccc9861c98"
   }
 }

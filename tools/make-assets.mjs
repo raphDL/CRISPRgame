@@ -15,13 +15,17 @@
  * never dirties the working tree.
  */
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildTileset, TILES, T, COLS, glowSprite, GLOW_SIZE } from './make-tiles.mjs';
 import { buildActor, ACTOR_NAMES, FW, FH, COLUMNS } from './make-actors.mjs';
 import { buildPortraits, PORTRAIT_SIZE, PORTRAIT_INDEX } from './make-portraits.mjs';
+import {
+  buildHarbourSheet, actorInvestigator, fishHouse, boatSmack, boatDinghy,
+  netRack, treeAlder, bushes, smalls, dockPier, rocks, TILE as HT, COLS as HCOLS,
+} from './make-harbour.mjs';
 import { AssetGuard } from './guard.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,7 +35,39 @@ const guard = new AssetGuard(join(here, '..', 'assets.lock.json'), force);
 
 if (force) console.log('--force: hand-painted files WILL be overwritten\n');
 
+/*
+ * Artwork that is not the generator's to write.
+ *
+ * src/content/assets.ts is the manifest, and its `source` field is the authority. An
+ * entry marked 'authored' was drawn by a person or made outside this repository; the
+ * generator skips it, and --force does NOT override that. The guard's hash check is
+ * a safety net for files nobody declared; this is the declaration.
+ *
+ * Read out of the TypeScript by pattern rather than by importing it, because the
+ * generators are plain Node and must not need a TypeScript toolchain to run.
+ */
+const AUTHORED = (() => {
+  const src = readFileSync(join(here, '..', 'src', 'content', 'assets.ts'), 'utf8');
+  const out = new Set();
+  // Each entry is a brace-delimited object; find the ones declaring themselves authored.
+  for (const block of src.split(/\n  \{\n/).slice(1)) {
+    const body = block.split(/\n  \}/)[0];
+    if (!/source:\s*'authored'/.test(body)) continue;
+    const m = body.match(/file:\s*'assets\/([^']+)'/);
+    if (m) out.add(m[1]);
+  }
+  return out;
+})();
+
+if (AUTHORED.size) {
+  console.log(`authored, will not be written: ${[...AUTHORED].join(', ')}\n`);
+}
+
 function emit(name, canvas) {
+  if (AUTHORED.has(name)) {
+    console.log(`  = ${name.padEnd(24)} authored — left alone`);
+    return;
+  }
   const png = canvas.toPng();
   const how = guard.write(join(assets, name), png, name);
   const mark = how === 'written' ? '+' : how === 'protected' ? '!' : ' ';
@@ -49,6 +85,23 @@ for (const name of ACTOR_NAMES) emit(`actor-${name}.png`, buildActor(name));
 
 console.log('portraits');
 emit('portraits.png', buildPortraits());
+
+/* ── the 32 px harbour ── */
+console.log('harbour terrain');
+const harbour = buildHarbourSheet();
+emit('harbour.png', harbour.sheet);
+
+console.log('harbour props');
+emit('prop-fishhouse.png', fishHouse());
+emit('prop-pier.png', dockPier());
+emit('prop-boat-smack.png', boatSmack());
+emit('prop-boat-dinghy.png', boatDinghy());
+emit('prop-netrack.png', netRack());
+emit('prop-tree-alder.png', treeAlder());
+emit('prop-bush.png', bushes());
+emit('prop-rocks.png', rocks());
+emit('prop-smalls.png', smalls());
+emit('actor-harbour.png', actorInvestigator());
 
 /*
  * The index files. Generated so the game never hard-codes a tile number and the two
@@ -69,6 +122,13 @@ writeFileSync(
   + `\nexport type TileName = keyof typeof TILE;\n`,
 );
 writeFileSync(
+  join(here, '..', 'src', 'content', 'harbour-index.ts'),
+  `${banner}\nexport const HARBOUR = ${JSON.stringify(harbour.index, null, 2)} as const;\n`
+  + `\nexport const HARBOUR_TILE_SIZE = ${HT};\n`
+  + `export const HARBOUR_COLUMNS = ${HCOLS};\n`
+  + `\nexport type HarbourTile = keyof typeof HARBOUR;\n`,
+);
+writeFileSync(
   join(here, '..', 'src', 'content', 'portrait-index.ts'),
   `${banner}\nexport const PORTRAIT_INDEX: Record<string, number> = `
   + `${JSON.stringify(PORTRAIT_INDEX, null, 2)};\n`,
@@ -76,5 +136,6 @@ writeFileSync(
 
 guard.save();
 console.log(`\n  ${TILES.length} tiles, ${ACTOR_NAMES.length} actors, `
-  + `${Object.keys(PORTRAIT_INDEX).length} portraits`);
+  + `${Object.keys(PORTRAIT_INDEX).length} portraits, `
+  + `${harbour.count} harbour tiles at ${HT}px`);
 console.log(guard.report());
