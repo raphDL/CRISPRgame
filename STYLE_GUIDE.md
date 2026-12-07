@@ -313,11 +313,18 @@ rewrites every saved map, so don't.
 
 ---
 
-## 10. The 32 px direction (harbour prototype)
+## 10. The 32 px direction (harbour prototype) — ART DIRECTION REJECTED
 
-**Status: a proposal.** The village is still 16 px and still the live art. The
-harbour at `?place=harbour` is a benchmark scene built to a different standard, to
-be approved or rejected before anything else is converted.
+**Status: the ENGINEERING was accepted; the ARTWORK was not.** Read §12 first.
+
+The 32 px rendering, the terrain material system, collision footprints, depth
+sorting and the asset manifest all stay. The procedurally generated artwork that
+demonstrated them does not: it is kept at `?place=harbour` only so the next
+attempt can be compared against it.
+
+Everything below describes how that prototype was built. It is still accurate, and
+the traps in it are still real traps, but **do not extend the procedural
+generators** — see §12.
 
 ### What changed, in order of how much each is worth
 
@@ -402,3 +409,84 @@ hash check is a safety net for files nobody declared, this is the declaration.
 
 Adding a new prop is an entry in `PROPS` plus a painter in a generator, or just the
 PNG if it is authored. Nothing in `src/game/` changes either way.
+
+---
+
+## 12. The decision: artwork is supplied, not generated
+
+**7 December 2026.** The procedural art direction was rejected by the instructor.
+The judgement, verbatim, was: excessive grass, sand and water textures; geometric
+trees with unnatural diagonal shading; inconsistent perspective and object
+proportions; simplistic architecture; empty and uninteresting composition; assets
+that look mathematically generated rather than artist-designed.
+
+That judgement is correct, and it is not a judgement about effort. Six iterations
+of the generators each fixed a real fault and the result still read as generated,
+because the faults were symptoms. A generator is good at consistency and bad at
+intent: it can make a thousand tiles that obey the same rules, and it cannot
+decide that *this* house should be the interesting one.
+
+### The division of labour, from now on
+
+| | |
+|---|---|
+| **Artwork** | supplied by the instructor: bought, commissioned, or hand-drawn. Not the agent's job. |
+| **Game development** | the agent's job: asset integration, world composition, interaction, systems, tests. |
+
+The agent **does not purchase, download, or import third-party assets.** It
+prepares the intake, states exactly what is needed, and stops. See `public/assets/
+third-party/README.md`.
+
+The existing generators stay in the tree as a fallback and for the 16 px village,
+which is unaffected. They are not to be extended.
+
+### The visual reference
+
+`docs/references/harbour-target.png` is the quality standard. It is a reference
+image rather than a tileset — it is lossily compressed and has no clean pixel grid
+— so it defines the *style contract*, not the pixels.
+
+What it fixes:
+
+| | |
+|---|---|
+| **perspective** | Near-front elevation. You see the FRONTS of things. A roof is a shallow gable seen slightly from above; a crate is a front face with a thin top face. The camera is perhaps 20–25° above the horizon — far lower than the prototype's. |
+| **outline** | A complete 1 px dark brown-black contour on every object. No gaps, no partial outlines. Terrain has none at all, and that contrast is what separates ground from the things standing on it. |
+| **light** | Upper left, on everything, no exceptions. |
+| **shadow** | Hard-edged, offset down and right, following the object's own silhouette. Not an ellipse, not a gradient. |
+| **ground** | Almost flat. The reference's background is one near-solid colour. **Detail lives on objects.** |
+| **palette** | Warm, muted browns for timber; the only saturated notes are window glass (pale periwinkle) and fish (blue-grey and teal). |
+| **grouping** | Props arrive PRE-COMPOSED — crates with barrels with sacks as a single sprite. This is why the multi-tile prop architecture matters: it is the shape the artwork actually comes in. |
+
+### What was already built to receive it
+
+- `src/content/assets.ts` — `PACKS` with licence, attribution, source and an
+  `approved` flag the agent does not set; `source: 'third-party'`; `region` so
+  props can be cut out of one packed sheet; `spacing` and `margin` for tilesets
+  exported with a gutter.
+- `src/game/scenes/BootScene.ts` — fetches each sheet once and slices props out of
+  it; skips unapproved packs so the game still runs with the art absent.
+- `src/game/systems/terrain.ts` — `edgeFrames` and `cornerFrames`. **This is the
+  piece that lets a bought tileset be used as supplied:** our generator names its
+  fringes `grassEdge0…15` because it wrote them, and nobody else's pack does. A
+  lookup table in content beats renaming somebody else's art.
+- `npm run assets:check` — verifies files exist, that the declared grid divides
+  the image, that no prop region runs off its sheet, and that every third-party
+  pack has a licence file in the repository. It found a real error the day it was
+  written: the portrait sheet was declared with eight columns and has seven.
+- `npm run test:manifest` — asserts the licence gate actually gates.
+- `src/content/quay.ts` — the shopping list and the composition plan for the scene
+  to be built once art arrives. `assets:check` prints what is still missing.
+
+### Rules for the composition, when it is built
+
+Taken from how the prototype's composition failed, not from how its sprites did:
+
+24. **Open ground must have a job.** A third of the prototype was unbroken grass.
+    The cure is not more scattered bushes; it is a yard, a slipway, a fenced plot
+    — or less ground.
+25. **One building is not a harbour.** Three, at different angles to the water.
+26. **Docks turn.** A single pier pointing out to sea is a jetty. An L or a T is a
+    place you can walk around.
+27. **Texture everywhere is texture nowhere.** Minimal ground texture is a rule, not
+    a preference.

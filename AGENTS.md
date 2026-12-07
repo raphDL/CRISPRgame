@@ -56,6 +56,11 @@ Not negotiable without the instructor's explicit say-so.
 - **No network at runtime** except links the student clicks, which open in a new tab.
 - **Do not push to any remote or change GitHub settings** unless told to. Local git only.
 - **Do not modify `../22240-CRISPR-main/`.** Read-only reference material.
+- **Artwork is supplied, not generated.** As of 7 December 2026 the agent does not
+  purchase, download or import third-party assets, and does not extend the
+  procedural art generators. It prepares the intake, says exactly what is needed,
+  and stops. Every third-party file needs a `PACKS` entry, a licence file in the
+  repository, and the instructor's `approved: true`. See STYLE_GUIDE §12.
 
 ## 3. Anything scientific is DOM text, never pixels
 
@@ -105,6 +110,7 @@ panel ships.
 
 ```
 tools/            asset generators. Run with `npm run assets`.
+  check-assets.mjs  `npm run assets:check` — the manifest against the files on disk
   png.mjs           a minimal PNG writer over node:zlib, and a pixel canvas
   make-tiles.mjs    the 16×16 tileset; tile index order is a contract
   make-actors.mjs   4-direction walk sheets, one per costume
@@ -169,6 +175,7 @@ made once.
 | **A tile** | Add a painter to `tools/make-tiles.mjs` and **append** it to `TILES` — never reorder, or every existing map scrambles. Run `npm run assets`. |
 | **A prop** (anything bigger than a tile) | A painter in `tools/make-harbour.mjs`, an entry in `PROPS` in `src/content/assets.ts` giving its size, origin, collision and depth, and one line in a scene's `PLACEMENTS`. Nothing in `src/game/` changes. |
 | **Hand-drawn artwork** | Draw it to the manifest's dimensions, drop it in `public/assets/`, set that entry's `source` to `'authored'`. The generators will not touch it, `--force` included. |
+| **A third-party pack** | `public/assets/third-party/<id>/` with its licence file beside it, a `PACKS` entry, assets with `source: 'third-party'` and `pack: '<id>'`, then `npm run assets:check`. The instructor sets `approved`. See that folder's README. |
 | **A terrain material** | An entry in the scene's `MATERIALS` with a priority, plus `<name>Edge0..15` and `<name>Corner0..3` fringe tiles in the tileset. See STYLE_GUIDE §10. |
 | **An investigation** | A new file shaped like `src/content/investigation.ts`. Compute hashes with `node -e "console.log(require('crypto').createHash('sha256').update('ANSWER').digest('hex'))"`. |
 | **An instrument** | A readout block in the investigation's `samples`, and a link in `tools`. It displays; it does not interpret. |

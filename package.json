@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "assets": "node tools/make-assets.mjs"
+    "assets": "node tools/make-assets.mjs",
+    "assets:check": "node tools/check-assets.mjs",
+    "test:manifest": "node tests/manifest.mjs"
   },
   "devDependencies": {
     "typescript": "~7.0.2",

@@ -17,25 +17,81 @@
  * is 96 x 128 rather than one tile, a character twice the height of the old one — all
  * of these are entries here and nothing else.
  *
- * Authored art always wins
+ * Where artwork comes from
  * ------------------------
- * `source` records where a file came from:
+ * `source` records provenance, and it is not decoration — it decides who may write
+ * the file and whether the game is allowed to load it at all.
  *
- *   'generated'  written by tools/*.mjs, and `npm run assets` may rewrite it
- *   'authored'   drawn by a person, or made outside this repository and licensed
- *                for use here. The generators MUST NOT touch it.
+ *   'generated'   written by tools/*.mjs. `npm run assets` may rewrite it.
+ *   'authored'    drawn by a person for this project. The generators MUST NOT
+ *                 touch it, and `--force` does not override that.
+ *   'third-party' made outside this project — bought, commissioned, or taken from
+ *                 a free pack. It must belong to an entry in PACKS, that entry
+ *                 must name a licence and point at the licence text in the repo,
+ *                 and it must be marked `approved`. Until then the loader skips
+ *                 it and `npm run assets:check` fails.
  *
- * tools/guard.mjs already refuses to overwrite a PNG whose bytes differ from the hash
- * in assets.lock.json. `source: 'authored'` is the stronger statement: it is not
- * "this happens to have been edited", it is "this is not the generator's to write",
- * and the generator skips it even with --force.
+ * tools/guard.mjs refuses to overwrite a PNG whose bytes differ from the hash in
+ * assets.lock.json. That is a safety net for files nobody declared. `source` is the
+ * declaration.
  *
- * Replacing a generated sheet with authored art is therefore:
- *   1. draw it at the dimensions below,
- *   2. drop it in public/assets/,
- *   3. change `source` to 'authored'.
+ * Replacing a generated sheet with other art is therefore:
+ *   1. draw or obtain it at the dimensions below,
+ *   2. drop it in public/assets/ (third-party: public/assets/third-party/<pack>/),
+ *   3. change `source`, and for third-party add the PACKS entry and licence file.
  * No engine change, no generator change.
  */
+
+/**
+ * A third-party asset pack.
+ *
+ * ART IS A LEGAL ARTEFACT, not just a file. This project ships to students on a
+ * public URL, so every pixel in it has to have a licence that permits that, and the
+ * licence has to be IN the repository rather than remembered. A pack that does not
+ * record where it came from is a pack nobody can safely publish a year from now.
+ *
+ * `approved` is the instructor's decision and nobody else's. The agent does not set
+ * it, does not buy anything, and does not import anything that is not already here
+ * with a licence beside it. See AGENTS.md §2.
+ */
+export interface AssetPack {
+  /** Short id, also the directory name under public/assets/third-party/. */
+  id: string;
+  title: string;
+  author: string;
+  /** Where it came from: a store page, a repository, a commission thread. */
+  url?: string;
+  /** The licence's own name — 'CC0-1.0', 'CC-BY 4.0', 'commercial, single seat'. */
+  licence: string;
+  /**
+   * Path in THIS repository to the licence text, relative to the project root.
+   * Required. A licence that lives only on a web page is a licence that will be
+   * a dead link when somebody needs it.
+   */
+  licenceFile: string;
+  /** Whether attribution must appear in the game, and the exact string if so. */
+  attribution?: string;
+  /** The pack's native tile size, in pixels. */
+  tileSize: number;
+  /**
+   * Set by the instructor once the licence has been read and the art accepted.
+   * Assets in an unapproved pack are not loaded and not published.
+   */
+  approved: boolean;
+  notes?: string;
+}
+
+/**
+ * Declared packs. Empty until the instructor supplies one.
+ *
+ * The harbour prototype's artwork is all 'generated' and belongs to no pack.
+ */
+export const PACKS: AssetPack[] = [];
+
+export function packOf(id: string | undefined): AssetPack | null {
+  if (!id) return null;
+  return PACKS.find((p) => p.id === id) ?? null;
+}
 
 /** A grid of equally-sized frames: a tileset, or a character's walk sheet. */
 export interface SheetAsset {
@@ -47,7 +103,19 @@ export interface SheetAsset {
   frame: { width: number; height: number };
   /** Columns in the sheet. Rows are inferred from the file's height. */
   columns: number;
-  source: 'generated' | 'authored';
+  source: 'generated' | 'authored' | 'third-party';
+  /** Required when source is 'third-party': the id of its entry in PACKS. */
+  pack?: string;
+  /**
+   * Pixels between frames, and around the outside of the grid.
+   *
+   * Third-party tilesets very often ship with a 1 px gutter to stop bilinear
+   * filtering bleeding between tiles. Ours do not. Supporting it here is cheaper
+   * than asking a supplier to re-export, and getting it wrong shows up as a
+   * one-pixel seam of the neighbouring tile along every edge.
+   */
+  spacing?: number;
+  margin?: number;
   /** Human note for whoever replaces it. */
   note?: string;
 }
@@ -63,7 +131,21 @@ export interface SheetAsset {
 export interface PropAsset {
   kind: 'prop';
   key: string;
+  /**
+   * The file this prop's pixels live in.
+   *
+   * For generated props that is a file of its own. For a third-party pack it is
+   * almost always ONE packed sheet shared by every prop in the pack, and `region`
+   * says where in it this prop is. Slicing by region rather than demanding a file
+   * per object is the difference between using a pack as supplied and asking the
+   * supplier to cut it up.
+   */
   file: string;
+  /**
+   * Top-left corner of this prop inside `file`, in pixels. Omit when the file
+   * contains only this prop. Size comes from `size`.
+   */
+  region?: { x: number; y: number };
   /** The whole image, in pixels. */
   size: { width: number; height: number };
   /**
@@ -98,7 +180,9 @@ export interface PropAsset {
    * the ends — but they must never sort in front of the player.
    */
   ground?: boolean;
-  source: 'generated' | 'authored';
+  source: 'generated' | 'authored' | 'third-party';
+  /** Required when source is 'third-party'. */
+  pack?: string;
   note?: string;
 }
 
@@ -122,7 +206,10 @@ export const ASSETS: Asset[] = [
     key: 'portraits',
     file: 'assets/portraits.png',
     frame: { width: 48, height: 48 },
-    columns: 8,
+    // Seven speakers, one row. This said 8 and nothing broke, because Phaser
+    // infers the grid from the image — which is exactly why the manifest needs a
+    // checker: a wrong number here is invisible until something reads it.
+    columns: 7,
     source: 'generated',
   },
 
@@ -262,6 +349,26 @@ export const PROPS: PropAsset[] = [
 
 /** Everything, for the loader. */
 export const ALL_ASSETS: Asset[] = [...ASSETS, ...PROPS];
+
+/**
+ * May the game load this?
+ *
+ * Generated and authored art: always. Third-party art: only if it names a pack,
+ * that pack exists, and the instructor has marked it approved. An unapproved pack
+ * is skipped silently at load and loudly by `npm run assets:check` — the game must
+ * still run with the art missing, because the alternative is that dropping an
+ * unlicensed folder into public/ quietly ships it.
+ */
+export function isUsable(a: Asset): boolean {
+  if (a.source !== 'third-party') return true;
+  const p = packOf(a.pack);
+  return !!p && p.approved;
+}
+
+/** Every distinct image file the loader has to fetch, deduplicated. */
+export function assetFiles(): string[] {
+  return [...new Set(ALL_ASSETS.filter(isUsable).map((a) => a.file))];
+}
 
 /** Look one up by key. Throws rather than rendering nothing. */
 export function asset(key: string): Asset {

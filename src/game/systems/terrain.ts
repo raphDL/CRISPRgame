@@ -39,6 +39,24 @@ export interface Material {
   edge?: string;
   /** Prefix for the four corner pieces: NE, SE, SW, NW. */
   corner?: string;
+  /**
+   * Frame numbers per mask, as an alternative to `edge`.
+   *
+   * THIS IS WHAT LETS A BOUGHT TILESET BE USED AS SUPPLIED. Our own generator
+   * names its fringes `grassEdge0` … `grassEdge15` because it wrote them; nobody
+   * else's does. A third-party pack has the same sixteen pieces somewhere in its
+   * grid, in whatever order its author chose, and the honest way to use it is a
+   * lookup table in content rather than renaming somebody else's art or
+   * re-exporting their sheet.
+   *
+   * Sixteen entries, indexed by the mask (bit 1 N, 2 E, 4 S, 8 W). `-1` means the
+   * pack has no piece for that combination, and the fringe is skipped.
+   */
+  edgeFrames?: readonly number[];
+  /** Four entries — NE, SE, SW, NW — as an alternative to `corner`. */
+  cornerFrames?: readonly number[];
+  /** Frame numbers for the base tile and its variants, instead of names. */
+  frames?: readonly number[];
   /** An animation family, if this material moves. */
   animate?: string;
 }
@@ -96,7 +114,10 @@ export function buildTerrain(
     const row: TerrainCell[] = [];
     for (let x = 0; x < width; x += 1) {
       const self = matAt(x, y)!;
-      const name = self.variants ? pick([self.tile, ...self.variants], x, y) : self.tile;
+      // A pack-supplied material gives frame numbers; ours gives names.
+      const base = self.frames
+        ? self.frames[Math.abs((x * 73856093) ^ (y * 19349663)) % self.frames.length]
+        : tile(self.variants ? pick([self.tile, ...self.variants], x, y) : self.tile);
 
       /*
        * Collect every higher-priority material touching this cell, and which way it
@@ -107,7 +128,7 @@ export function buildTerrain(
       const spill = new Map<string, { m: Material; mask: number; corners: number[] }>();
       const note = (m: Material, bit: number, diag: number) => {
         if (m.priority <= self.priority) return;
-        if (!m.edge) return;
+        if (!m.edge && !m.edgeFrames) return;
         const e = spill.get(m.tile) ?? { m, mask: 0, corners: [] };
         if (bit) e.mask |= bit;
         else if (diag >= 0) e.corners.push(diag);
@@ -125,17 +146,25 @@ export function buildTerrain(
       const overlays: number[] = [];
       for (const e of [...spill.values()].sort((a, b) => a.m.priority - b.m.priority)) {
         if (e.mask) {
-          overlays.push(tile(`${e.m.edge}${e.mask}`));
+          const f = e.m.edgeFrames
+            ? e.m.edgeFrames[e.mask] ?? -1
+            : tile(`${e.m.edge}${e.mask}`);
+          if (f >= 0) overlays.push(f);
           continue;
         }
         // Touching only at a corner. Without these a diagonal boundary has a bite
         // out of it at every step, which is the most visible autotiling failure.
-        if (!e.m.corner) continue;
-        for (const ci of e.corners) overlays.push(tile(`${e.m.corner}${ci}`));
+        if (!e.m.corner && !e.m.cornerFrames) continue;
+        for (const ci of e.corners) {
+          const f = e.m.cornerFrames
+            ? e.m.cornerFrames[ci] ?? -1
+            : tile(`${e.m.corner}${ci}`);
+          if (f >= 0) overlays.push(f);
+        }
       }
 
       row.push({
-        base: tile(name),
+        base,
         overlays,
         walk: self.walk,
         animate: self.animate,
