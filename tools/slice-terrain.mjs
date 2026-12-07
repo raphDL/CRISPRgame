@@ -37,7 +37,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodePng, Canvas } from './png.mjs';
+import { decodePng, Canvas, rng } from './png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -165,21 +165,155 @@ function wrap(big) {
   return c;
 }
 
-const rows = Math.ceil(TILES.length / COLUMNS);
+/* ───────────────────── fringes, from reusable masks ─────────────────────
+ *
+ * THE QUESTION: does a material need its own hand-drawn transition tiles, or
+ * can ONE set of stencils be re-used to cut any material's own texture into a
+ * fringe?
+ *
+ * THE ANSWER: one set is enough, and this is it.
+ *
+ * `src/game/systems/terrain.ts` draws a boundary by letting the higher material
+ * spill over the lower one, using sixteen pieces — one per combination of the
+ * four sides it arrives from — plus four corners. Authored by hand that is 20
+ * images PER MATERIAL, and the supplied pack has none of them, which is why
+ * every boundary in the quay was a stair-step.
+ *
+ * A fringe, though, is not new artwork. It is the material's own texture with a
+ * ragged bite taken out of it. So: generate 20 binary stencils once, and for
+ * each material composite stencil x that material's base tile. Twenty stencils
+ * cover every material there will ever be, and every pixel that reaches the
+ * screen is still the instructor's.
+ *
+ * Two details make it work rather than nearly work:
+ *
+ *   - The fringe samples the base tile at the SAME pixel coordinates it would
+ *     have had as a full tile, so the spill looks like a continuation of the
+ *     neighbouring tile rather than a separate stamp.
+ *   - The edge profile is built from whole-number harmonics over the width of a
+ *     tile, so it is periodic: the left edge of the profile equals the right
+ *     edge, and two fringe tiles side by side join without a step. The shape
+ *     does repeat along a long coast. That is the honest cost of one stencil
+ *     set, and it is a great deal less visible than a staircase.
+ *
+ * The alpha is binary. The artwork is already soft-edged, and a soft stencil on
+ * top of a soft edge gives a smear rather than a coastline.
+ */
+
+/** How far the spill reaches in, at a 64 px tile: 9 px, plus or minus 7. */
+const REACH = 9;
+const WOBBLE = 7;
+
+/** A periodic, irregular profile along one edge. Repeats exactly per tile. */
+function profile(seed) {
+  const r = rng(seed);
+  const harmonics = [1, 2, 3].map((k) => ({ k, amp: 0.3 + r() * 0.7, phase: r() * Math.PI * 2 }));
+  const total = harmonics.reduce((n, h) => n + h.amp, 0);
+  return (t) => {
+    let v = 0;
+    for (const h of harmonics) v += h.amp * Math.sin(h.phase + 2 * Math.PI * h.k * t);
+    return REACH + (v / total) * WOBBLE;
+  };
+}
+
+/**
+ * The twenty stencils: masks 0-15 by side, then NE, SE, SW, NW.
+ *
+ * Generated once and shared by every material, which is the whole point.
+ */
+function stencils() {
+  const sides = [0, 1, 2, 3].map((i) => profile(0x5A17 + i * 977));
+  const out = [];
+  for (let mask = 0; mask < 16; mask += 1) {
+    const a = new Uint8Array(TILE * TILE);
+    for (let y = 0; y < TILE; y += 1) {
+      for (let x = 0; x < TILE; x += 1) {
+        const u = (x + 0.5) / TILE;
+        const v = (y + 0.5) / TILE;
+        const inside = ((mask & 1) && y < sides[0](u))          // N
+          || ((mask & 2) && TILE - 1 - x < sides[1](v))          // E
+          || ((mask & 4) && TILE - 1 - y < sides[2](u))          // S
+          || ((mask & 8) && x < sides[3](v));                    // W
+        a[y * TILE + x] = inside ? 255 : 0;
+      }
+    }
+    out.push(a);
+  }
+  // Corners: a blob reaching in from one corner only, for a material that
+  // touches diagonally. Without these a diagonal boundary has a bite out of it
+  // at every step, which is the most visible autotiling failure there is.
+  const corner = profile(0x5A17 + 4 * 977);
+  for (const [cx, cy] of [[1, 0], [1, 1], [0, 1], [0, 0]]) {
+    const a = new Uint8Array(TILE * TILE);
+    for (let y = 0; y < TILE; y += 1) {
+      for (let x = 0; x < TILE; x += 1) {
+        const dx = cx ? TILE - 1 - x : x;
+        const dy = cy ? TILE - 1 - y : y;
+        const d = Math.hypot(dx, dy);
+        a[y * TILE + x] = d < corner(Math.atan2(dy, dx || 1) / (Math.PI / 2)) ? 255 : 0;
+      }
+    }
+    out.push(a);
+  }
+  return out;
+}
+
+/** Materials that spill, and which base frame each is cut from. */
+const FRINGED = [
+  ['sand', 4],
+  ['cobble', 6],
+  ['grass', 0],
+];
+
+const MASKS = stencils();
+const fringeStart = {};
+const extra = [];
+for (const [name, baseFrame] of FRINGED) {
+  fringeStart[name] = TILES.length + extra.length;
+  for (const m of MASKS) extra.push({ name, baseFrame, mask: m });
+}
+
+const total = TILES.length + extra.length;
+const rows = Math.ceil(total / COLUMNS);
 const sheet = new Canvas(COLUMNS * TILE, rows * TILE);
-TILES.forEach(([, x, y, w, h], i) => {
-  sheet.blit(
-    wrap(downscale({ x, y, w, h }, TILE + BLEND, TILE + BLEND)),
-    (i % COLUMNS) * TILE,
-    ((i / COLUMNS) | 0) * TILE,
-  );
+
+const baseTiles = TILES.map(([, x, y, w, h]) => wrap(downscale({ x, y, w, h },
+  TILE + BLEND, TILE + BLEND)));
+baseTiles.forEach((c, i) => {
+  sheet.blit(c, (i % COLUMNS) * TILE, ((i / COLUMNS) | 0) * TILE);
 });
+
+extra.forEach((f, k) => {
+  const i = TILES.length + k;
+  const src2 = baseTiles[f.baseFrame];
+  const ox = (i % COLUMNS) * TILE;
+  const oy = ((i / COLUMNS) | 0) * TILE;
+  for (let y = 0; y < TILE; y += 1) {
+    for (let x = 0; x < TILE; x += 1) {
+      if (!f.mask[y * TILE + x]) continue;
+      const s = (y * TILE + x) * 4;
+      const d = ((oy + y) * sheet.w + ox + x) * 4;
+      sheet.data[d] = src2.data[s];
+      sheet.data[d + 1] = src2.data[s + 1];
+      sheet.data[d + 2] = src2.data[s + 2];
+      sheet.data[d + 3] = 255;
+    }
+  }
+});
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'quay-tiles.png'), sheet.toPng());
 
 console.log(`quay-tiles.png  ${sheet.w} x ${sheet.h}`
-  + `  ${TILES.length} tiles, ${COLUMNS} columns, ${TILE}px`);
+  + `  ${total} frames, ${COLUMNS} columns, ${TILE}px`);
 TILES.forEach(([name], i) => console.log(`  ${String(i).padStart(2)}  ${name}`));
+console.log('\n  fringes — paste these into MATERIALS in src/content/quay-scene.ts:');
+for (const [name] of FRINGED) {
+  const f = fringeStart[name];
+  console.log(`    ${name}:`);
+  console.log(`      edgeFrames: [${Array.from({ length: 16 }, (_, i) => f + i).join(', ')}],`);
+  console.log(`      cornerFrames: [${Array.from({ length: 4 }, (_, i) => f + 16 + i).join(', ')}],`);
+}
 
 /* ───────────────────────── the character ─────────────────────────
  *

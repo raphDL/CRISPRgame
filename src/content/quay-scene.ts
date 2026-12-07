@@ -37,20 +37,21 @@
  *   - OPEN GROUND CARRIES ALMOST NO TEXTURE. Two variants per material, no
  *     noise, no scatter. Detail belongs on objects.
  *
+ * The boundaries between materials ARE drawn properly, as of the editor
+ * milestone: the pack supplies no transition tiles, so one re-usable set of
+ * twenty stencils is generated and each material's own texture is cut through
+ * it. See the fringe section of tools/slice-terrain.mjs. The `edgeFrames` and
+ * `cornerFrames` numbers below come from that tool and it prints them.
+ *
  * WHAT IS MISSING, and should be read as a limitation rather than a choice:
  *
- *   - NO TERRAIN FRINGES. The supplied tileset has single transition tiles, not
- *     the sixteen-mask sets src/game/systems/terrain.ts draws fringes from, so
- *     material boundaries here are hard edges. The shoreline is softened by
- *     hand instead — a row of the foam tile wherever water meets sand — which
- *     is a composition device and not the real thing.
  *   - THE SEA DOES NOT MOVE. The harbour prototype animates four consecutive
  *     water frames; this tileset gives three water variants that are not a
  *     cycle, so they are laid out as variation rather than animation.
  */
 
-import type { Material } from '../game/systems/terrain';
-import type { Placement } from './places';
+import type { Material } from '../game/systems/terrain.ts';
+import type { Placement } from './world.ts';
 
 /*
  *   w  water                  d  water under the dock — looks like sea, walks like a deck
@@ -90,9 +91,30 @@ export const MATERIALS: Record<string, Material> = {
     tile: 'quayDeck', frames: [9, 10], priority: 0, walk: true,
   },
   f: { tile: 'quayFoam', frames: [11], priority: 1, walk: false },
-  s: { tile: 'quaySand', frames: [4, 4, 4, 5], priority: 2, walk: true },
-  c: { tile: 'quayCobble', frames: [6, 6, 7], priority: 3, walk: true },
-  g: { tile: 'quayGrass', frames: [0, 0, 1], priority: 4, walk: true },
+  s: {
+    tile: 'quaySand',
+    frames: [4, 4, 4, 5],
+    priority: 2,
+    walk: true,
+    edgeFrames: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
+    cornerFrames: [28, 29, 30, 31],
+  },
+  c: {
+    tile: 'quayCobble',
+    frames: [6, 6, 7],
+    priority: 3,
+    walk: true,
+    edgeFrames: [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47],
+    cornerFrames: [48, 49, 50, 51],
+  },
+  g: {
+    tile: 'quayGrass',
+    frames: [0, 0, 1],
+    priority: 4,
+    walk: true,
+    edgeFrames: [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67],
+    cornerFrames: [68, 69, 70, 71],
+  },
 };
 
 /*

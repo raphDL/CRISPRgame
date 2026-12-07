@@ -1,0 +1,219 @@
+/*
+ * The editor's appearance. Deliberately plain.
+ *
+ * This is a tool, not a product: it is dark so the artwork is judged against
+ * something neutral rather than against white, it uses one accent colour so
+ * that "this is selected" is never ambiguous, and it has no animation at all,
+ * because a panel that slides is a panel you are waiting for.
+ */
+
+:root {
+  --bg: #0E1319;
+  --panel: #161C24;
+  --panel-2: #1D242E;
+  --line: #2A3340;
+  --ink: #D7DEE7;
+  --dim: #7C8898;
+  --accent: #58C8FF;
+  --warn: #E07A5F;
+  --good: #8CE99A;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow: hidden;
+}
+
+#app {
+  display: grid;
+  grid-template-columns: 232px 1fr 268px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "bar bar bar"
+    "left stage right"
+    "status status status";
+  height: 100%;
+}
+
+/* ── the bar ── */
+
+#bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.brand { font-weight: 600; letter-spacing: 0.06em; font-size: 12px; }
+.dim { color: var(--dim); font-weight: 400; }
+.spacer { flex: 1; }
+.group { display: flex; align-items: center; gap: 6px; }
+.group label { display: flex; align-items: center; gap: 4px; color: var(--dim); }
+.readout { color: var(--dim); font-family: var(--mono); font-size: 11px; min-width: 2.5em; }
+
+button, select, input[type="search"], input[type="text"], input[type="number"] {
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 9px;
+  font: inherit;
+  font-size: 12px;
+}
+
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.38; cursor: default; }
+button.on { background: var(--accent); color: #06121A; border-color: var(--accent); font-weight: 600; }
+button.primary { background: var(--good); color: #06180C; border-color: var(--good); font-weight: 600; }
+
+/* ── side panels ── */
+
+#left, #right {
+  background: var(--panel);
+  overflow-y: auto;
+  padding: 10px;
+}
+#left { grid-area: left; border-right: 1px solid var(--line); }
+#right { grid-area: right; border-left: 1px solid var(--line); }
+
+h2 {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+  margin: 14px 0 7px;
+}
+#left section:first-of-type h2, #right section:first-of-type h2 { margin-top: 6px; }
+
+#tools { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+
+input[type="search"] { width: 100%; margin-bottom: 8px; }
+
+.row { display: flex; align-items: center; gap: 7px; color: var(--dim); margin-top: 8px; }
+.row input[type="range"] { flex: 1; }
+
+/* ── the material swatches ── */
+
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.swatch {
+  width: 44px; height: 44px;
+  border: 2px solid var(--line);
+  border-radius: 4px;
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+  image-rendering: pixelated;
+}
+.swatch.on { border-color: var(--accent); }
+.swatch canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.swatch .tag {
+  position: absolute; left: 0; bottom: 0;
+  background: rgba(0,0,0,0.66);
+  font: 9px/1.3 var(--mono);
+  padding: 0 3px;
+}
+
+/* ── the object library ── */
+
+.cat { margin-bottom: 10px; }
+.cat > h3 {
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 5px;
+}
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+
+.tile {
+  background: var(--panel-2);
+  border: 2px solid transparent;
+  border-radius: 4px;
+  padding: 3px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.tile:hover { border-color: var(--line); }
+.tile.on { border-color: var(--accent); }
+.tile canvas { image-rendering: pixelated; display: block; }
+.tile span {
+  font: 9px/1.2 var(--mono);
+  color: var(--dim);
+  text-align: center;
+  word-break: break-all;
+  max-height: 2.4em;
+  overflow: hidden;
+}
+
+/* ── the stage ── */
+
+#stage { grid-area: stage; position: relative; overflow: hidden; }
+#canvas { display: block; width: 100%; height: 100%; }
+#canvas.panning { cursor: grabbing; }
+#canvas.painting { cursor: crosshair; }
+
+#hint {
+  position: absolute;
+  left: 10px; bottom: 10px;
+  background: rgba(10,14,20,0.84);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 5px 9px;
+  font: 11px/1.5 var(--mono);
+  color: var(--dim);
+  pointer-events: none;
+  white-space: pre;
+}
+
+/* ── the inspector ── */
+
+#inspector .field, #worldprops .field {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+#inspector label, #worldprops label { color: var(--dim); font-size: 11px; }
+#inspector input, #worldprops input, #worldprops select { width: 100%; }
+#inspector .key {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  word-break: break-all;
+  margin-bottom: 7px;
+}
+#inspector .actions { display: flex; gap: 5px; margin-top: 9px; flex-wrap: wrap; }
+.note { color: var(--dim); font-size: 11px; margin: 7px 0 0; }
+
+#problems p { margin: 0 0 5px; font-size: 11px; }
+#problems .bad { color: var(--warn); font-family: var(--mono); }
+
+/* ── status ── */
+
+#status {
+  grid-area: status;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 4px 12px;
+  font: 11px/1.6 var(--mono);
+  color: var(--dim);
+  display: flex;
+  gap: 18px;
+}

@@ -555,3 +555,33 @@ Say these out loud rather than letting them pass as style:
 - **The sea does not move.** The pack's three water tiles are variants, not an
   animation cycle.
 - **Nothing happens here.** No villager, no sample, no door. It is a benchmark.
+
+---
+
+## 14. Terrain fringes from re-usable stencils (7 December 2026)
+
+§13 listed "no terrain fringes" as the quay's most visible remaining defect: the
+supplied pack has single transition tiles, not the sixteen-mask sets
+`systems/terrain.ts` needs, so every material boundary was a stair-step.
+
+It is fixed, and not by drawing anything.
+
+A fringe is not new artwork — it is a material's own texture with a ragged bite
+out of it. So `tools/slice-terrain.mjs` generates **one** set of twenty binary
+stencils (sixteen side combinations, four corners) and cuts each material's own
+base tile through them. Twenty stencils cover every material there will ever
+be; 20 authored images per material would not.
+
+31. **A transition is a stencil, not a drawing.** Before authoring 20 tiles for
+    a new material, check whether the existing stencils cut it correctly. They
+    almost always will.
+32. **A fringe samples its base tile at the same coordinates.** Otherwise the
+    spill reads as a separate stamp sitting on the boundary rather than as the
+    neighbouring tile running over the edge.
+33. **The edge profile must be periodic across a tile.** Built from whole-number
+    harmonics, so the left edge of the profile equals the right and two fringe
+    tiles join without a step.
+
+**The honest cost:** one stencil set means the shape repeats along a long
+straight coast. Far less visible than a staircase, and a hand-drawn set would
+fix it if it ever matters.

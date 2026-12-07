@@ -1,67 +1,89 @@
 /*
- * Composed places: scenes drawn by hand out of materials and whole pictures,
- * rather than out of the village's character-art maps.
+ * The places that exist, by id.
  *
- * There are two of them now — the rejected 32 px prototype and the quay built on
- * the instructor's artwork — and the only reason this file exists is that the
- * second one must not mean a second copy of the loader. A place is data: its
- * grid, its materials, its props, its tile size, which sheets it draws from and
- * where the player starts. `WorldScene.loadComposed` takes one of these and
- * knows nothing else about it.
+ * A place is a World (see world.ts): its grid, its materials, its props, its
+ * cell size, which sheets it draws from and where the player starts. It is
+ * data. `WorldScene.loadComposed` takes one and knows nothing else about it,
+ * which is why the editor can hand it one it has never seen.
  *
- * Adding a third place is a file in src/content/ and one line in PLACES. It is
- * not an engine change. That is the rule in AGENTS.md §6 and this is what it
- * looks like when it is kept.
+ * Adding a place is a file in src/content/ and one line in PLACES. It is not an
+ * engine change. That is the rule in AGENTS.md §6 and this is what keeping it
+ * looks like.
  */
 
-import type { Material } from '../game/systems/terrain';
-import { HARBOUR } from './harbour';
-import { HARBOUR as HARBOUR_TILE_INDEX } from './harbour-index';
-import { QUAY } from './quay-scene';
+import { HARBOUR } from './harbour.ts';
+import { HARBOUR as HARBOUR_TILE_INDEX } from './harbour-index.ts';
+import { QUAY } from './quay-scene.ts';
+import { asWorld, validateWorld, type World } from './world.ts';
 
-/** Which prop stands where. `x`, `y` is the tile its ORIGIN sits on. */
-export interface Placement {
-  key: string;
-  x: number;
-  y: number;
-  /** Which frame, for props that are a strip of variants. */
-  frame?: number;
-  /** Flip horizontally. Cheap variety, and the only mirroring in a scene. */
-  flip?: boolean;
-}
+export type { World, WorldProp, Placement } from './world.ts';
 
-export interface ComposedPlace {
-  id: string;
-  /** Shown in the interface. */
-  name: string;
-  /** The sheet the terrain is drawn from. */
-  tileset: string;
-  /** The player's sheet here. Four rows of six; see BootScene. */
-  actor: string;
-  tileSize: number;
-  terrain: readonly string[];
-  materials: Record<string, Material>;
-  props: readonly Placement[];
-  spawn: { x: number; y: number };
-  /**
-   * Tile names to frame numbers, for materials that name their tiles. A place
-   * whose materials give numeric `frames` instead — which is what artwork from
-   * outside this project does, since it has no names in our tileset — does not
-   * need one.
-   */
-  tileIndex?: Record<string, number>;
-}
-
-export const HARBOUR_PLACE: ComposedPlace = {
+/**
+ * The 32 px prototype, whose art direction was rejected on 7 December 2026. It
+ * is kept because a benchmark you have thrown away cannot be compared against.
+ */
+export const HARBOUR_PLACE: World = asWorld({
   ...HARBOUR,
+  terrain: [...HARBOUR.terrain],
+  props: [...HARBOUR.props],
   materials: HARBOUR.materials,
+  spawn: { ...HARBOUR.spawn },
   tileIndex: HARBOUR_TILE_INDEX as unknown as Record<string, number>,
-};
+});
 
-export const QUAY_PLACE: ComposedPlace = QUAY;
+/** The quay, built on the instructor's artwork at 64 px. */
+export const QUAY_PLACE: World = asWorld(QUAY);
 
-/** Every composed place, by id. `?place=<id>` opens one. */
-export const PLACES: Record<string, ComposedPlace> = {
+/** Every place that ships, by id. `?place=<id>` opens one. */
+export const PLACES: Record<string, World> = {
   harbour: HARBOUR_PLACE,
   quay: QUAY_PLACE,
 };
+
+/* ───────────────────────── the editor's hand-off ───────────────────────── */
+
+/**
+ * Where the editor leaves a world for the game to play-test.
+ *
+ * LocalStorage rather than a query parameter or a file: a world is tens of
+ * kilobytes of JSON, which does not fit in a URL, and the project has no
+ * backend to post it to. The editor writes here, opens `?place=draft`, and the
+ * game reads it once on load. Nothing is transmitted anywhere — see
+ * AGENTS.md §2.
+ */
+export const PLAYTEST_KEY = 'saltwater.playtest';
+
+/** The id that means "whatever the editor last asked to be played". */
+export const PLAYTEST_ID = 'draft';
+
+/**
+ * Read the editor's hand-off, if there is one and it is sound.
+ *
+ * A bad draft returns null rather than throwing, and the game falls back to the
+ * village. The editor is a local tool and its output is trusted no further than
+ * any other file on disk: it is validated on the way in, because a half-written
+ * world would otherwise crash the scene with something unhelpful about
+ * undefined rows.
+ */
+export function playtestWorld(): World | null {
+  try {
+    const raw = localStorage.getItem(PLAYTEST_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as unknown;
+    const errors = validateWorld(data);
+    if (errors.length) {
+      console.warn('playtest world rejected:', errors);
+      return null;
+    }
+    return data as World;
+  } catch (e) {
+    console.warn('playtest world could not be read:', e);
+    return null;
+  }
+}
+
+/** The world behind `?place=<id>`, including the editor's draft. */
+export function placeById(id: string): World | null {
+  if (id === PLAYTEST_ID) return playtestWorld();
+  return PLACES[id] ?? null;
+}

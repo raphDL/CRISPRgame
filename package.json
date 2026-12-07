@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "assets": "node tools/make-assets.mjs",
     "assets:check": "node tools/check-assets.mjs",
-    "test:manifest": "node tests/manifest.mjs"
+    "test:manifest": "node tests/manifest.mjs",
+    "editor": "vite --open /editor.html",
+    "build:editor": "SALTWATER_EDITOR=1 tsc && SALTWATER_EDITOR=1 vite build",
+    "test:world": "node tests/world.mjs"
   },
   "devDependencies": {
     "typescript": "~7.0.2",

@@ -27,7 +27,7 @@
  * Grid: 24 x 18. Square-ish, small, entirely visible at once.
  */
 
-import type { Material } from '../game/systems/terrain';
+import type { Material } from '../game/systems/terrain.ts';
 
 /** Which prop stands where. `x`, `y` is the tile its ORIGIN sits on. */
 export interface Placement {

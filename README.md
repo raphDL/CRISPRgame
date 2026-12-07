@@ -40,6 +40,20 @@ npm run preview    # serve dist/ locally to check it before deploying
 Every path in the build is relative, so `dist/` can be dropped into a subdirectory of
 GitHub Pages and will work.
 
+## Building maps
+
+```sh
+npm run editor     # a visual world editor, at /editor.html
+```
+
+Paint terrain, place objects from the asset manifest, nudge decorations off the
+grid, and play-test the result in the real game. Maps are plain JSON in one
+format that both the editor and the game read. **The editor is not in the
+student build** — `npm run build` emits `index.html` only, and the test suite
+asserts it.
+
+Full workflow: **[docs/EDITOR.md](docs/EDITOR.md)**.
+
 ## Playing it
 
 Arrow keys or **WASD** to walk; **click** anywhere to walk there. **E** or **space** to

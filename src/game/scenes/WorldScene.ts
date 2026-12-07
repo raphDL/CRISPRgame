@@ -14,7 +14,8 @@
 import Phaser from 'phaser';
 import { TILE, TILE_SIZE } from '../../content/tile-index';
 import { HARBOUR as HTILE } from '../../content/harbour-index';
-import { PLACES, type ComposedPlace, type Placement } from '../../content/places';
+import { placeById } from '../../content/places';
+import type { World, WorldProp } from '../../content/world';
 import { buildTerrain, type TerrainGrid } from '../systems/terrain';
 import { prop as propAsset } from '../../content/assets';
 import { parseMap, type ParsedMap, type LegendEntry } from '../systems/maps';
@@ -180,15 +181,15 @@ export class WorldScene extends Phaser.Scene {
 
   /** Open a place by name. Used by ?place=, and by the screenshot harness. */
   visit(id: string) {
-    const spawn = PLACES[id]?.spawn ?? SPAWN;
+    const spawn = placeById(id)?.spawn ?? SPAWN;
     this.loadPlace(id, spawn.x, spawn.y);
     this.setView(this.view);
   }
 
   /** `?place=` on the way in: an unknown or absent name is the village. */
   private visitOrVillage(id: string | null) {
-    const place = id ? PLACES[id] : undefined;
-    if (place) this.loadPlace(place.id, place.spawn.x, place.spawn.y);
+    const place = id ? placeById(id) : null;
+    if (place) this.loadPlace(id!, place.spawn.x, place.spawn.y);
     else this.loadPlace('village', SPAWN.x, SPAWN.y);
   }
 
@@ -295,7 +296,7 @@ export class WorldScene extends Phaser.Scene {
      * Which places exist is data: src/content/places.ts. Adding one does not
      * touch this file.
      */
-    const composed = PLACES[id];
+    const composed = placeById(id);
     if (composed) {
       this.T = composed.tileSize;
       this.tileset = composed.tileset;
@@ -426,7 +427,7 @@ export class WorldScene extends Phaser.Scene {
    * each cell: a fringe belongs to the material spilling IN, so it must land on top
    * of a neighbour that may not have been drawn yet.
    */
-  private loadComposed(scene: ComposedPlace) {
+  private loadComposed(scene: World) {
     const tile = (n: string) => {
       const i = (scene.tileIndex ?? {})[n];
       if (i === undefined) {
@@ -487,11 +488,19 @@ export class WorldScene extends Phaser.Scene {
    * from the manifest rather than from the map, which is what lets the same house
    * be moved one tile left by editing one number.
    */
-  private paintProps(props: readonly Placement[]) {
+  private paintProps(props: readonly WorldProp[]) {
     for (const place of props) {
       const a = propAsset(place.key);
-      const px = place.x * this.T + this.T / 2;
-      const py = place.y * this.T + this.T;
+      /*
+       * `ox`/`oy` nudge the PICTURE by a fraction of a cell, and nothing else.
+       * A lantern is a sixth of a 64 px cell wide, and three of them snapped to
+       * three cell centres read as a chessboard rather than as gear somebody put
+       * down. Collision and depth still belong to the cell — a decoration that
+       * silently blocked a cell it did not look like it was on would be a much
+       * worse problem than a lantern half a cell to the left.
+       */
+      const px = (place.x + 0.5 + (place.ox ?? 0)) * this.T;
+      const py = (place.y + 1 + (place.oy ?? 0)) * this.T;
       const img = this.add.image(px, py, a.key, place.frame ?? 0)
         .setOrigin(a.origin.x, a.origin.y);
       if (a.scale && a.scale !== 1) img.setScale(a.scale);
