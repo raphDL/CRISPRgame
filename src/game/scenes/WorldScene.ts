@@ -15,9 +15,12 @@ import Phaser from 'phaser';
 import { TILE, TILE_SIZE } from '../../content/tile-index';
 import { HARBOUR as HTILE } from '../../content/harbour-index';
 import { placeById } from '../../content/places';
-import type { World, WorldNpc, WorldProp } from '../../content/world';
+import { KIND_VERBS } from '../../content/world';
+import type {
+  Destination, Interaction, World, WorldNpc, WorldProp,
+} from '../../content/world';
 import { buildTerrain, type TerrainGrid } from '../systems/terrain';
-import { prop as propAsset } from '../../content/assets';
+import { prop as propAsset, footprintOf } from '../../content/assets';
 import { parseMap, type ParsedMap, type LegendEntry } from '../systems/maps';
 import {
   GROUND, OBJECTS, GROUND_LEGEND, OBJECT_LEGEND, DOORS, SPAWN, BUILDINGS,
@@ -60,6 +63,18 @@ const HARBOUR_FAMILY: Record<string, { first: number; count: number; speed: 'sea
   harbourWater: { first: HTILE.water0, count: 4, speed: 'sea' },
 };
 
+/**
+ * The thing E would act on. See WorldScene.target.
+ *
+ * A union rather than a callback, so that finding out WHAT is in front of the
+ * player costs nothing and does not do anything: the HUD asks every frame.
+ */
+type Target =
+  | { kind: 'npc'; who: Actor }
+  | { kind: 'prop'; act: Interaction }
+  | { kind: 'exit' }
+  | { kind: 'door'; to: string; at: { x: number; y: number } };
+
 interface Actor {
   sprite: Phaser.GameObjects.Sprite;
   tx: number;
@@ -98,6 +113,8 @@ export class WorldScene extends Phaser.Scene {
   private path: Array<{ x: number; y: number }> = [];
   /** Where we came in, so leaving a building puts us back at its door. */
   private returnTo: { x: number; y: number } | null = null;
+  /** The last verb sent to the HUD, so it is only sent when it changes. */
+  private prompted = '';
   private clock = new Clock();
   /** The door table, exposed for the test harness; the map is not readable from the DOM. */
   readonly doors = DOORS;
@@ -252,6 +269,23 @@ export class WorldScene extends Phaser.Scene {
   /** A step the player has taken from the default, per view. Reset per place. */
   private zoomStep: Record<'overview' | 'explore', number> = { overview: 0, explore: 0 };
 
+  /** True between a fade-out and its arrival, so a door cannot be used twice. */
+  private travelling = false;
+
+  /** `"x,y"` to an index in `placeProps`, for everything that can be used. */
+  private propAt = new Map<string, number>();
+
+  /** The props of the place now loaded, so an interaction can be looked up. */
+  /**
+   * The props of the loaded place, by index — what `propAt` points into.
+   *
+   * Public for the test harness, the same bargain as `doors`: what a map's
+   * objects are and what they do is not observable from the DOM, so a browser
+   * test cannot otherwise find the sequencer in order to stand in front of it.
+   * Nothing writes it from outside.
+   */
+  placeProps: readonly WorldProp[] = [];
+
   private zoomFor(mode: 'overview' | 'explore') {
     const { width, height } = this.scale.gameSize;
     const ladder = WorldScene.ZOOMS;
@@ -383,6 +417,10 @@ export class WorldScene extends Phaser.Scene {
     this.T = TILE_SIZE;
     this.tileset = 'tiles';
     this.actorSheet = 'actor-investigator';
+    // The village and the interiors are tile maps, not composed worlds: their
+    // scenery is cells, so there are no props to press E at.
+    this.placeProps = [];
+    this.propAt.clear();
 
     const inside = id !== 'village';
     this.inside = inside;
@@ -545,6 +583,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.paintProps(scene.props);
+    this.placeProps = scene.props;
     this.spawnWorldNpcs(scene.npcs ?? []);
   }
 
@@ -618,7 +657,8 @@ export class WorldScene extends Phaser.Scene {
    * be moved one tile left by editing one number.
    */
   private paintProps(props: readonly WorldProp[]) {
-    for (const place of props) {
+    this.propAt.clear();
+    props.forEach((place, index) => {
       const a = propAsset(place.key);
       /*
        * `ox`/`oy` nudge the PICTURE by a fraction of a cell, and nothing else.
@@ -630,27 +670,48 @@ export class WorldScene extends Phaser.Scene {
        */
       const px = (place.x + 0.5 + (place.ox ?? 0)) * this.T;
       const py = (place.y + 1 + (place.oy ?? 0)) * this.T;
+      /*
+       * The instance's scale MULTIPLIES the manifest's. The manifest knows the
+       * artwork — that this crate was drawn half again too big — and that
+       * correction has to survive somebody making one crate smaller than the
+       * rest.
+       */
+      const scale = (a.scale ?? 1) * (place.scale ?? 1);
       const img = this.add.image(px, py, a.key, place.frame ?? 0)
         .setOrigin(a.origin.x, a.origin.y);
-      if (a.scale && a.scale !== 1) img.setScale(a.scale);
+      if (scale !== 1) img.setScale(scale);
       if (place.flip) img.setFlipX(true);
       if (a.ground) {
         // Walked on, not past: a pier belongs under the player at every row.
-        img.setDepth(2);
+        img.setDepth(2 + (place.depth ?? 0));
         this.groundLayer.add(img);
       } else {
-        img.setDepth(10 + place.y + a.depth);
+        img.setDepth(10 + place.y + a.depth + (place.depth ?? 0));
         this.objectLayer.add(img);
       }
       this.propSprites.push(img);
 
-      for (const [dx, dy] of a.collision) {
-        const cx = place.x + dx;
-        const cy = place.y + dy;
+      for (const [cx, cy] of footprintOf(a, place)) {
         if (this.map.passable[cy]?.[cx] === undefined) continue;
         this.map.passable[cy][cx] = false;
       }
-    }
+
+      /*
+       * Which prop is on which cell, for `interact()`.
+       *
+       * Built from the FOOTPRINT and not just the origin cell, so pressing E at
+       * the left-hand half of a wide door opens it. The origin cell is written
+       * last so that where two props overlap, the one actually standing there
+       * wins over the one merely reaching across.
+       */
+      if (place.interact && place.interact.kind !== 'none') {
+        for (const [cx, cy] of footprintOf(a, place)) {
+          const k = `${cx},${cy}`;
+          if (!this.propAt.has(k)) this.propAt.set(k, index);
+        }
+        this.propAt.set(`${place.x},${place.y}`, index);
+      }
+    });
   }
 
   private paintTiles() {
@@ -697,7 +758,32 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  private spawnPlayer(tx: number, ty: number) {
+  /**
+   * The nearest cell to (x, y) that can actually be stood on.
+   *
+   * An arrival cell is authored in an editor, where the map is usually half
+   * built, and the cell behind a door is very often the door's own cell — which
+   * the door's footprint blocks. Dropping the player inside a wall means they
+   * cannot move and the game looks broken, so a short outward search is worth
+   * the twenty lines. It gives up after a few rings and uses the cell asked
+   * for: a world with nowhere to stand is a problem the editor should report,
+   * not one this should paper over for ever.
+   */
+  private standableNear(x: number, y: number) {
+    if (this.canStand(x, y)) return { x, y };
+    for (let r = 1; r <= 4; r += 1) {
+      for (let dy = -r; dy <= r; dy += 1) {
+        for (let dx = -r; dx <= r; dx += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          if (this.canStand(x + dx, y + dy)) return { x: x + dx, y: y + dy };
+        }
+      }
+    }
+    return { x, y };
+  }
+
+  private spawnPlayer(at: number, ty0: number) {
+    const { x: tx, y: ty } = this.standableNear(at, ty0);
     const sprite = this.add
       .sprite(tx * this.T + this.T / 2, ty * this.T + this.T / 2 - this.lift(), this.actorSheet, 0)
       .setDepth(10 + ty + 0.5)
@@ -849,23 +935,33 @@ export class WorldScene extends Phaser.Scene {
     };
   }
 
-  private interact() {
-    if (this.blocked || this.player.moving) return;
+  /**
+   * What E would act on, as a thing rather than as an effect.
+   *
+   * `interact` does it and `prompt` names it, from this one lookup. They used to
+   * be the same method, and then the prompt would have had to repeat the search
+   * — a prompt that can disagree with the key is worse than no prompt at all.
+   *
+   * The order is the game's rule about what you mean: somebody in front of you,
+   * then a placed object, then a door. Within the last two, in front of you
+   * first and under your feet second, because facing a thing is how you say
+   * which thing you mean, and standing on a portal pad beside a door should
+   * still let you open the door.
+   */
+  private target(): Target | null {
     const { x, y } = this.facingTile();
+    const here = [{ x, y }, { x: this.player.tx, y: this.player.ty }];
 
-    const npc = this.npcs.find((n) => n.tx === x && n.ty === y);
+    const who = this.npcs.find((n) => n.tx === x && n.ty === y);
     // Somebody the editor placed without naming a villager has no approved lines,
     // and an empty dialogue box is worse than no dialogue box. They are scenery:
     // you can walk up to them and they stay quiet. See spawnWorldNpcs.
-    if (npc?.npc && npc.npc.lines.length) {
-      // Turn to face whoever is being spoken to, which is free and is the
-      // difference between a conversation and two people shouting past each other.
-      npc.dir = this.player.dir === 'up' ? 'down'
-        : this.player.dir === 'down' ? 'up'
-          : this.player.dir === 'left' ? 'right' : 'left';
-      this.playStand(npc);
-      bus.emit('dialogue', npc.npc);
-      return;
+    if (who?.npc && who.npc.lines.length) return { kind: 'npc', who };
+
+    for (const t of here) {
+      const i = this.propAt.get(`${t.x},${t.y}`);
+      const act = i === undefined ? undefined : this.placeProps[i]?.interact;
+      if (act && act.kind !== 'none') return { kind: 'prop', act };
     }
 
     // A door under your feet or in front of you.
@@ -874,16 +970,155 @@ export class WorldScene extends Phaser.Scene {
     // out is painted on the GROUND. This used to read `objects[y][x] ?? ground[y][x]`
     // — and an object cell always exists, even where it is empty, so the ground was
     // never reached and no building could be left once entered.
-    for (const t of [{ x, y }, { x: this.player.tx, y: this.player.ty }]) {
+    for (const t of here) {
       for (const cell of [this.map.objects[t.y]?.[t.x], this.map.ground[t.y]?.[t.x]]) {
         if (!cell) continue;
-        if (cell.exit) { this.leaveInterior(); return; }
+        if (cell.exit) return { kind: 'exit' };
         if (cell.door && this.place === 'village') {
           const to = DOORS[`${t.x},${t.y}`];
-          if (to) { this.enterInterior(to, t); return; }
+          if (to) return { kind: 'door', to, at: { x: t.x, y: t.y } };
         }
       }
     }
+    return null;
+  }
+
+  private interact() {
+    if (this.blocked || this.player.moving) return;
+    const t = this.target();
+    if (!t) return;
+    switch (t.kind) {
+      case 'npc':
+        // Turn to face whoever is being spoken to, which is free and is the
+        // difference between a conversation and two people shouting past each other.
+        t.who.dir = this.player.dir === 'up' ? 'down'
+          : this.player.dir === 'down' ? 'up'
+            : this.player.dir === 'left' ? 'right' : 'left';
+        this.playStand(t.who);
+        bus.emit('dialogue', t.who.npc);
+        return;
+      case 'prop':
+        this.useProp(t.act);
+        return;
+      case 'exit':
+        this.leaveInterior();
+        return;
+      case 'door':
+        this.enterInterior(t.to, t.at);
+        return;
+      default:
+    }
+  }
+
+  /**
+   * Tell the interface what E would do, when that changes.
+   *
+   * A VERB AND NOTHING ELSE. "Read the label", never what the label says: the
+   * prompt exists so that an interactive thing is not invisible, and the moment
+   * it starts summarising what is behind it, every crate in the village becomes
+   * a place for the case to leak out of — AGENTS.md §4. An object's own `label`
+   * is allowed here because it is capped at a verb's length (LABEL_MAX) and the
+   * editor offers no other free text.
+   *
+   * Only emitted on a change, so the bus is quiet while you stand still.
+   */
+  private prompt() {
+    const t = this.blocked ? null : this.target();
+    let verb = '';
+    if (t?.kind === 'npc') verb = KIND_VERBS.talk;
+    else if (t?.kind === 'exit') verb = 'Go back outside';
+    else if (t?.kind === 'door') verb = KIND_VERBS.enter;
+    else if (t?.kind === 'prop') verb = t.act.label?.trim() || KIND_VERBS[t.act.kind];
+    if (verb === this.prompted) return;
+    this.prompted = verb;
+    bus.emit('prompt', verb);
+  }
+
+  /**
+   * Do what a placed object says it does.
+   *
+   * Every branch but the two travel ones hands an IDENTIFIER to the interface
+   * over the bus and stops. The scene does not know what a sample looks like,
+   * what a note says or what an archive is for, and it must not learn: that is
+   * all DOM text with a copy button, for the reason in AGENTS.md §3, and the
+   * canvas has no business holding any of it.
+   *
+   * An id that names nothing is a warning and nothing else. A world may have
+   * been saved when a sample existed and loaded after it was renamed, and a
+   * half-built map should not be able to crash the game.
+   */
+  private useProp(act: Interaction) {
+    switch (act.kind) {
+      case 'enter':
+      case 'travel':
+        if (act.to) this.travelTo(act.to, act.effect ?? (act.kind === 'travel' ? 'flash' : 'fade'));
+        else console.warn('a connection with no destination was used');
+        return;
+      case 'talk': {
+        const npc = NPCS.find((n) => n.id === act.npc);
+        if (npc?.lines.length) bus.emit('dialogue', npc);
+        else console.warn(`talk names "${act.npc}", who has no approved lines`);
+        return;
+      }
+      case 'examine':
+        bus.emit('examine', act.note);
+        return;
+      case 'sample':
+        bus.emit('collect', act.sample);
+        return;
+      case 'readout':
+        bus.emit('readout', act.sample);
+        return;
+      case 'document':
+        bus.emit('document', act.document);
+        return;
+      case 'archive':
+        bus.emit('archive', act.archive);
+        return;
+      default:
+    }
+  }
+
+  /**
+   * Go somewhere else: a door, a stair, or three hundred years.
+   *
+   * ONE path for all of them. A building entrance and a temporal portal are the
+   * same operation — leave here at this cell, arrive there at that cell — and
+   * the only difference is what the screen does in between. Two mechanisms
+   * would mean two sets of bugs about arrival positions, and the portal's would
+   * be the one nobody tested.
+   *
+   * `returnTo` is cleared, because a world-to-world connection is explicit:
+   * the way back is another connection the author placed, not a hidden memory
+   * of where you came from. That memory belongs to the village's interiors,
+   * which have no placed exits of their own.
+   */
+  travelTo(to: Destination, effect: 'fade' | 'flash' | 'dissolve' = 'fade') {
+    if (this.travelling) return;
+    const there = placeById(to.place);
+    if (!there) {
+      console.warn(`cannot travel to "${to.place}": no such place`);
+      return;
+    }
+    this.travelling = true;
+    const cam = this.cameras.main;
+    // Cosmetic only. A doorway is a short dark fade; a portal is a white flash
+    // and a longer one, because three hundred years should not pass the same
+    // way as a door.
+    const [out, back, r, g, b] = effect === 'flash' ? [220, 420, 255, 255, 255]
+      : effect === 'dissolve' ? [520, 520, 20, 28, 40]
+        : [160, 160, 0, 0, 0];
+    cam.fadeOut(out, r, g, b);
+    cam.once('camerafadeoutcomplete', () => {
+      this.returnTo = null;
+      this.loadPlace(to.place, to.x, to.y);
+      if (to.facing) {
+        this.player.dir = to.facing;
+        this.playStand(this.player);
+      }
+      cam.fadeIn(back, r, g, b);
+      this.travelling = false;
+    });
   }
 
   private enterInterior(id: string, door: { x: number; y: number }) {
@@ -913,6 +1148,10 @@ export class WorldScene extends Phaser.Scene {
     this.tickLighting();
     this.weather.update(delta, this.cameras.main);
     this.wanderNpcs(delta);
+    // Before the early return below: the prompt has to be able to go away while
+    // a panel is open or while the player is walking, not only while they are
+    // free to press E.
+    this.prompt();
 
     if (this.blocked || this.player.moving) return;
 

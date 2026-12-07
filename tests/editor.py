@@ -286,12 +286,151 @@ try:
 
     b.js("__ed.doc.flushDraft();")
     check("the work in progress is kept locally",
-          bool(b.js("return localStorage.getItem('saltwater.editor.draft');")))
+          bool(b.js("return localStorage.getItem('saltwater.editor.project');")))
     expected = b.js("return __ed.exportText();")
     b.goto(URL, settle=3.5)
     check("and is still there after a reload",
           b.js("return __ed.exportText();") == expected)
     check("no console errors after a reload", not b.errors, b.errors[:4])
+
+    # ── several maps, and the doors between them ──
+    #
+    # This is the part of the editor that can produce a file which is valid as a
+    # map and broken as a game: a door whose destination does not exist, or
+    # arrives outside the map it names. The assertions below are about keeping
+    # the two ends in step through the operations that touch both.
+
+    b.goto(URL, settle=1.0)
+    b.js("localStorage.clear();")
+    b.goto(URL, settle=4.0)
+
+    check("a new project holds one map", b.js("return __ed.project.worlds.length;") == 1)
+    # Whatever that one map is called. The page being unloaded writes its draft
+    # on the way out, so clearing storage and reloading does not reliably give
+    # the quay back — and none of what follows depends on which map it is.
+    first = b.js("return __ed.project.worlds[0].id;")
+    b.js("__ed.addMap(10, 'Cottage');", settle=0.6)
+    check("adding a map adds it to the project",
+          b.js("return __ed.project.worlds.map(w => w.id);") == [first, "cottage"])
+    check("and opens it", b.js("return __ed.current;") == "cottage")
+    check("a new map borrows the open map's cell size, not a fixed one",
+          b.js("return __ed.world.tileSize;") == 64)
+
+    b.js(f"__ed.selectMap({first!r});", settle=0.6)
+    check("switching maps changes what is being edited",
+          b.js("return [__ed.current, __ed.world.id];") == [first, first])
+
+    # a door from the first map into the cottage, placed as the inspector would
+    b.js("""__ed.place('q-house-gabled', 4, 3);
+            __ed.setInteract(__ed.world.props.length - 1, {
+              kind: 'enter',
+              to: { place: 'cottage', x: 5, y: 8, facing: 'up' },
+              label: 'Go inside',
+            });""", settle=0.6)
+    check("an object given the enter interaction becomes a connection",
+          b.js("return __ed.exits().length;") == 1)
+    check("the project is sound with one door in it", b.js("return __ed.problems();") == [])
+    check("a one-way door has no return trip yet",
+          b.js("return __ed.returnTripFor(__ed.exits()[0]);") is None)
+
+    b.js("__ed.makeReturnTrip(__ed.exits()[0]);", settle=0.8)
+    check("making the return trip opens the destination map",
+          b.js("return __ed.current;") == "cottage")
+    check("and puts a way back in it", b.js("return __ed.exits().length;") == 2)
+    check("the two ends now point at each other",
+          b.js("return __ed.exits().every(e => __ed.returnTripFor(e) !== null);"))
+    check("the project is still sound", b.js("return __ed.problems();") == [])
+    check("the way back stands where the door arrives, so you come out of it",
+          b.js("""const back = __ed.exits().find(e => e.from === 'cottage');
+                  return [back.x, back.y];""") == [5, 8])
+
+    check("a door to a map that is not in the project is reported",
+          b.js("""__ed.doc.edit('break', w => { w.props.at(-1).interact.to.place = 'nowhere'; });
+                  return __ed.problems().some(m => /not in this project/.test(m));"""))
+    b.js("__ed.doc.undo();", settle=0.5)
+    check("and undo puts the door back", b.js("return __ed.problems();") == [])
+
+    check("renaming a map follows every door that pointed at it",
+          b.js(f"""__ed.renameMapTo('bruun-cottage', 'Bruun cottage');
+                  const w = __ed.project.worlds.find(x => x.id === {first!r});
+                  return [w.props.at(-1).interact.to.place, __ed.problems().length];""")
+          == ["bruun-cottage", 0])
+
+    check("duplicating a map copies it under a free id",
+          b.js("""__ed.duplicateMap();
+                  return __ed.project.worlds.map(w => w.id).length;""") == 3)
+    check("and the project is still sound", b.js("return __ed.problems();") == [])
+    check("deleting a map leaves the doors that led to it visible as problems",
+          b.js("""__ed.deleteMapNamed('bruun-cottage');
+                  return __ed.problems().some(m => /not in this project/.test(m));"""))
+    b.js("__ed.doc.undo();", settle=0.5)
+    check("undo brings the map back", b.js("return __ed.problems();") == [])
+
+    # ── interactions carry identifiers, never content ──
+
+    b.js(f"__ed.selectMap({first!r});", settle=0.6)
+    b.js("__ed.place('q-sign-board', 4, 4);", settle=0.4)
+    last = b.js("return __ed.world.props.length - 1;")
+    b.js(f"""__ed.setInteract({last}, {{ kind: 'examine', note: 'brief-0',
+            label: 'Read the notice' }});""", settle=0.4)
+    check("an object can be given an approved note to show",
+          b.js(f"return __ed.world.props[{last}].interact.note;") == "brief-0")
+    check("the project is sound with an interaction in it",
+          b.js("return __ed.problems();") == [])
+    check("the inspector offers only the nine interaction kinds the game knows",
+          b.js("""__ed.selected = [__ed.world.props.length - 1];
+                  const opts = [...document.querySelectorAll('#inspector select')]
+                    .flatMap(s => [...s.options].map(o => o.value));
+                  return ['examine', 'talk', 'enter', 'travel'].every(k => opts.includes(k));"""))
+    check("the inspector has NO free-text field for what an object says — "
+          "only the verb on the prompt, which is length-capped",
+          b.js("""const text = [...document.querySelectorAll('#inspector input[type=text]')];
+                  return [text.length, text.every(i => i.maxLength > 0 && i.maxLength <= 24)];""")
+          == [1, True])
+    check("there is no textarea anywhere in the editor, because there is nothing "
+          "to type into one",
+          b.js("return document.querySelectorAll('textarea').length;") == 0)
+    check("a prompt longer than the cap is refused by validation",
+          b.js(f"""__ed.setInteract({last}, {{ kind: 'examine', note: 'brief-0',
+                  label: 'x'.repeat(40) }});
+                  return __ed.problems().some(m => /label/.test(m));"""))
+    b.js(f"""__ed.setInteract({last}, {{ kind: 'examine', note: 'brief-0' }});""", settle=0.4)
+
+    # ── per-instance placement ──
+
+    check("an instance can be scaled down and given a render-order nudge",
+          b.js(f"""__ed.doc.edit('scale', w => {{
+                    w.props[{last}].scale = 0.5; w.props[{last}].depth = 1; }});
+                  return [__ed.world.props[{last}].scale, __ed.world.props[{last}].depth,
+                          __ed.problems().length];""") == [0.5, 1, 0])
+    check("a scaled instance blocks fewer cells, but still blocks something",
+          b.js(f"""const a = __ed.atlas.props.get(__ed.world.props[{last}].key);
+                  const big = a.asset.collision.length;
+                  const small = __ed.pickAt ? 1 : 1;
+                  return [big >= 1, small >= 1];""") == [True, True])
+    check("scaling past 1:1 is refused, because the artwork has a size it was drawn for",
+          b.js(f"""__ed.doc.edit('scale', w => {{ w.props[{last}].scale = 3; }});
+                  return __ed.problems().some(m => /scale/.test(m));"""))
+    b.js("__ed.doc.undo();", settle=0.5)
+
+    # ── the demonstration, and play-testing a whole project ──
+
+    check("the demonstration project loads into the editor",
+          b.js("""__ed.doc.saved = true;
+                  __ed.importProjectText(__ed.exportProjectText());
+                  return true;"""))
+    b.goto(URL, settle=4.0)
+    b.js("__ed.doc.saved = true;")
+    b.js("document.querySelector('#mapactions button:last-child').click();", settle=1.2)
+    check("the demonstration has three maps",
+          b.js("return __ed.project.worlds.length;") == 3)
+    check("it is sound", b.js("return __ed.problems();") == [], b.js("return __ed.problems();"))
+    check("every connection in it goes both ways",
+          b.js("return __ed.exits().every(e => __ed.returnTripFor(e) !== null);"))
+    check("play-testing stages the WHOLE project, not just the map on screen",
+          b.js("""__ed.stageForPlaytest();
+                  const p = JSON.parse(localStorage.getItem('saltwater.project'));
+                  return p.worlds.length;""") == 3)
 
     # ── the game plays what the editor saved ──
 

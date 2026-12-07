@@ -16,12 +16,22 @@
  */
 
 import './editor.css';
-import { QUAY_PLACE, PLAYTEST_KEY } from '../content/places';
+import { QUAY_PLACE, PLAYTEST_KEY, PROJECT_KEY } from '../content/places';
 import {
   asWorld, cloneWorld, emptyWorld, resizeWorld, validateWorld, worldFromJson, worldToJson,
+  FACINGS as WORLD_FACINGS, INTERACTION_KINDS, KIND_VERBS, LABEL_MAX,
+  type Destination, type Facing, type Interaction, type InteractionKind,
   type World, type WorldNpc, type WorldProp,
 } from '../content/world';
-import { FACINGS, loadAtlas, type Atlas, type PropEntry } from './atlas';
+import {
+  allExits, duplicateWorld, emptyProject, freeId, projectFromJson, projectToJson,
+  removeWorld, renameWorldId, returnTripFor, validateProject, worldIn,
+  type Exit, type Project,
+} from '../content/project';
+import { NOTES } from '../content/notes';
+import { DEMO_PROJECT } from '../content/demo';
+import { INVESTIGATION } from '../content/investigation';
+import { FACINGS, loadAtlas, propCells, type Atlas, type PropEntry } from './atlas';
 import {
   draw, fitCamera, pickAt, terrainOf, toWorld,
   type Camera, type Overlays, type Sel,
@@ -69,26 +79,20 @@ let terrainError: string | null = null;
 const overlays: Overlays = { grid: true, collision: false, selected: [] };
 
 /**
- * The starting world.
+ * The starting project.
  *
- * Last session's draft if there is a sound one, otherwise a copy of the quay —
- * not the quay itself, because the editor must never be able to mutate what
- * the game ships. The content files are the source of truth; this is a
- * workbench.
+ * Last session's draft if there is a sound one, otherwise a project of one map:
+ * a COPY of the quay — not the quay itself, because the editor must never be
+ * able to mutate what the game ships. The content files are the source of
+ * truth; this is a workbench.
  */
-function initialWorld(): World {
-  const raw = readDraft();
-  if (raw) {
-    const got = worldFromJson(raw);
-    if ('world' in got) return got.world;
-    console.warn('draft discarded:', got.errors);
-  }
-  return cloneWorld(QUAY_PLACE);
+function initialProject(): Project {
+  return readDraft() ?? emptyProject('Untitled project', cloneWorld(QUAY_PLACE));
 }
 
 async function boot() {
   atlas = await loadAtlas('./');
-  doc = new Doc(initialWorld());
+  doc = new Doc(initialProject());
   doc.on(() => {
     refreshChrome();
     requestRender();
@@ -111,6 +115,8 @@ async function boot() {
   (window as unknown as Record<string, unknown>).__ed = {
     get doc() { return doc; },
     get world() { return doc.world; },
+    get project() { return doc.project; },
+    get current() { return doc.current; },
     get atlas() { return atlas; },
     get selected() { return selected; },
     // A bare number means "the prop at this index", which is what a test that
@@ -144,7 +150,39 @@ async function boot() {
     },
     deleteSelection,
     duplicateSelection,
+    /* ── projects, for the connection tests ── */
+    selectMap,
+    addMap,
+    duplicateMap,
+    deleteMapNamed(id: string) {
+      doc.editProject('delete map', (p) => removeWorld(p, id));
+    },
+    renameMapTo(to: string, name?: string) {
+      const from = doc.current;
+      doc.editProject('rename map', (p) => {
+        const next = renameWorldId(p, from, to);
+        const w = worldIn(next, to);
+        if (w && name !== undefined) w.name = name;
+        return next;
+      });
+      doc.select(to);
+    },
+    /** Give the selected prop (or the one at `i`) an interaction, as the panel would. */
+    setInteract(i: number, it: Interaction | null) {
+      doc.edit('interaction', (w) => {
+        const prop = w.props[i];
+        if (!prop) return;
+        if (!it || it.kind === 'none') delete prop.interact;
+        else prop.interact = it;
+      });
+    },
+    makeReturnTrip,
+    exits: () => allExits(doc.project),
+    returnTripFor: (e: Exit) => returnTripFor(doc.project, e),
     exportText: () => worldToJson(doc.world),
+    exportProjectText: () => projectToJson(doc.project),
+    importProjectText: importJson,
+    problems: () => validateProject(doc.project),
     /** What is under a point, in world pixels — the hit test the canvas uses. */
     pickAt: (wx: number, wy: number) => pickAt(doc.world, atlas, wx, wy),
     importText: importJson,
@@ -169,10 +207,17 @@ async function boot() {
       gridVersion = -1;
       fit();
     },
+    /**
+     * Stage for play-testing without opening a window.
+     *
+     * Both keys, exactly as the Play-test button writes them, so a browser test
+     * can stage a project here and then load the game in the same tab.
+     */
     stageForPlaytest() {
       const w = asWorld({ ...doc.world, id: doc.world.id || 'draft' });
+      localStorage.setItem(PROJECT_KEY, projectToJson({ ...doc.project, start: doc.current }));
       localStorage.setItem(PLAYTEST_KEY, worldToJson(w));
-      return validateWorld(w);
+      return validateProject(doc.project);
     },
   };
 }
@@ -401,9 +446,296 @@ function refreshChrome() {
   $<HTMLButtonElement>('undo').disabled = !doc.canUndo;
   $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   $('dirty').textContent = doc.saved ? '' : 'unsaved';
+  buildMaps();
+  buildConnections();
   buildInspector();
   buildWorldProps();
   buildProblems();
+}
+
+/* ───────────────────────── maps ───────────────────────── */
+
+function button(label: string, title: string, fn: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.title = title;
+  b.addEventListener('click', fn);
+  return b;
+}
+
+/**
+ * The project's maps, and which one is open.
+ *
+ * One list, rebuilt on every change, because the alternative — keeping DOM in
+ * step with the project by hand — is how a deleted map goes on being offered as
+ * a destination. Rebuilding a dozen rows costs nothing.
+ */
+function buildMaps() {
+  const host = $('maps');
+  host.replaceChildren();
+
+  const name = document.createElement('input');
+  name.type = 'text';
+  name.value = doc.project.name;
+  name.addEventListener('change', () => doc.editProject('project name', (p) => {
+    p.name = name.value;
+  }));
+  host.append(field('project', name));
+
+  for (const w of doc.project.worlds) {
+    const b = document.createElement('button');
+    b.className = `map${w.id === doc.current ? ' on' : ''}`;
+    b.title = `${w.width}x${w.height} cells @ ${w.tileSize}px`;
+    const label = document.createElement('span');
+    label.textContent = w.name || w.id;
+    const id = document.createElement('span');
+    id.className = 'id';
+    id.textContent = w.id;
+    b.append(label, id);
+    if ((doc.project.start ?? doc.project.worlds[0]?.id) === w.id) {
+      const star = document.createElement('span');
+      star.className = 'start';
+      star.textContent = '· start';
+      b.append(star);
+    }
+    b.addEventListener('click', () => selectMap(w.id));
+    host.append(b);
+  }
+
+  const acts = $('mapactions');
+  acts.replaceChildren(
+    button('New map', 'Add another map to this project', newMap),
+    button('Duplicate', 'Copy the map on screen', () => duplicateMap()),
+    button('Rename', 'Change this map\u2019s name and id, following every door', renameMap),
+    button('Delete', 'Remove this map from the project', deleteMap),
+    button('Set as start', 'Play-testing opens this map first', () => doc.editProject('start', (p) => {
+      p.start = doc.current;
+    })),
+    button('Load demonstration', 'Open the three demonstration maps as a project', loadDemo),
+  );
+}
+
+/**
+ * Open the shipped demonstration as an editable project.
+ *
+ * A COPY of it, through the JSON round trip, because the editor must never be
+ * able to mutate what the game ships — the same rule as the quay. Editing it and
+ * exporting gives a file the instructor can keep; the version in
+ * src/content/demo.ts is untouched until somebody edits that file.
+ */
+function loadDemo() {
+  if (!doc.saved && !confirm('Replace everything in this editor with the demonstration?')) return;
+  const got = projectFromJson(projectToJson(DEMO_PROJECT));
+  if ('errors' in got) {
+    alert(`The demonstration project is not loadable:\n\n${got.errors.join('\n')}`);
+    return;
+  }
+  doc.replaceProject(got.project);
+  selected = [];
+  material = Object.keys(doc.world.materials)[0] ?? '';
+  buildMaterials();
+  gridVersion = -1;
+  fit();
+}
+
+function selectMap(id: string) {
+  if (id === doc.current) return;
+  selected = [];
+  doc.select(id);
+  material = Object.keys(doc.world.materials)[0] ?? '';
+  buildMaterials();
+  gridVersion = -1;
+  fit();
+}
+
+/**
+ * A new map in this project.
+ *
+ * It borrows the OPEN map's cell size, tileset, legend and character rather
+ * than always the quay's, because the usual reason to add a map is that the one
+ * you are looking at needs an inside — and a 64 px village whose cottage
+ * interior came out at 32 px is a mistake you only find after furnishing it.
+ */
+function newMap(): void {
+  const answer = prompt('New map — how many cells across?', '20');
+  if (answer === null) return;
+  addMap(Math.max(4, Math.min(256, Math.round(Number(answer) || 20))));
+}
+
+/**
+ * Add a map of a given size. The part of `newMap` with no dialog in it, so the
+ * browser tests can drive it — a `prompt()` in a headless tab never answers.
+ */
+function addMap(size: number, title = `Map ${doc.project.worlds.length + 1}`): World {
+  const src = doc.world ?? QUAY_PLACE;
+  const fill = Object.entries(src.materials)
+    .find(([, m]) => m.walk)?.[0] ?? Object.keys(src.materials)[0];
+  const world = emptyWorld({
+    id: freeId(doc.project, title),
+    name: title,
+    size,
+    tileSize: src.tileSize,
+    tileset: src.tileset,
+    actor: src.actor,
+    materials: JSON.parse(JSON.stringify(src.materials)),
+    fill,
+    tileIndex: src.tileIndex,
+  });
+  doc.editProject('new map', (p) => { p.worlds.push(world); });
+  selected = [];
+  doc.select(world.id);
+  material = fill;
+  buildMaterials();
+  gridVersion = -1;
+  fit();
+  return world;
+}
+
+function duplicateMap(name?: string) {
+  const from = doc.current;
+  doc.editProject('duplicate map', (p) => duplicateWorld(p, from, name));
+  const made = doc.project.worlds[doc.project.worlds.length - 1];
+  if (made) selectMap(made.id);
+}
+
+/**
+ * Rename the open map, id and all, and follow every door that pointed at it.
+ *
+ * The id is what other maps store, so this is the one editing action that
+ * cannot be done safely in the World panel's id box: see renameWorldId in
+ * project.ts for what it has to rewrite.
+ */
+function renameMap() {
+  const w = doc.world;
+  const title = prompt('Name for this map:', w.name);
+  if (title === null) return;
+  const wanted = prompt(
+    'Identifier (used by doors; lower case, no spaces):',
+    w.id,
+  );
+  if (wanted === null) return;
+  const to = wanted.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  doc.editProject('rename map', (p) => {
+    const next = to && to !== w.id && !worldIn(p, to) ? renameWorldId(p, w.id, to) : p;
+    const target = worldIn(next, to && !worldIn(p, to) ? to : w.id);
+    if (target) target.name = title;
+    return next;
+  });
+  if (to && to !== w.id) doc.select(to);
+  refreshChrome();
+  requestRender();
+}
+
+function deleteMap() {
+  if (doc.project.worlds.length < 2) {
+    alert('A project needs at least one map.');
+    return;
+  }
+  const w = doc.world;
+  const doors = allExits(doc.project).filter((e) => e.to.place === w.id && e.from !== w.id);
+  const warning = doors.length
+    ? `\n\n${doors.length} door(s) in other maps lead here. They will be left `
+      + 'pointing at a map that no longer exists, and listed under Problems.'
+    : '';
+  if (!confirm(`Delete "${w.name || w.id}" from this project?${warning}`)) return;
+  const id = w.id;
+  selected = [];
+  doc.editProject('delete map', (p) => removeWorld(p, id));
+  gridVersion = -1;
+  fit();
+}
+
+/* ───────────────────────── connections ───────────────────────── */
+
+/**
+ * Every door and portal in the project, both ends shown.
+ *
+ * The thing worth seeing here is what is MISSING: an exit with no way back is
+ * marked one-way, with a button that builds the return trip. Bidirectional
+ * connections are two ordinary exits rather than one special object, so the
+ * only way to keep them honest is to make the gap visible.
+ */
+function buildConnections() {
+  const host = $('connections');
+  host.replaceChildren();
+  const exits = allExits(doc.project);
+  if (!exits.length) {
+    const p = document.createElement('p');
+    p.className = 'dim';
+    p.textContent = 'None. Give an object the "enter" or "travel" interaction.';
+    host.append(p);
+    return;
+  }
+  for (const e of exits) {
+    const back = returnTripFor(doc.project, e);
+    const row = document.createElement('button');
+    row.className = `link${back ? '' : ' one-way'}`;
+    row.title = back ? 'Both ways. Click to show this end.' : 'One way. Click to show this end.';
+    row.textContent = `${e.from} ${e.x},${e.y} ${back ? '\u2194' : '\u2192'} `
+      + `${e.to.place} ${e.to.x},${e.to.y}${e.kind === 'travel' ? '  (portal)' : ''}`;
+    row.addEventListener('click', () => {
+      selectMap(e.from);
+      selected = [{ k: 'p', i: e.prop }];
+      refreshChrome();
+      requestRender();
+    });
+    host.append(row);
+    if (!back) {
+      host.append(button(
+        'Make the return trip',
+        'Place a matching way back in the destination map',
+        () => makeReturnTrip(e),
+      ));
+    }
+  }
+}
+
+/**
+ * Build the other half of a one-way connection.
+ *
+ * It places a WALK-ON pad in the destination, on the arrival cell, pointing at
+ * the cell in front of the exit it came from. A pad rather than a door picture,
+ * because the destination may be a laboratory floor or a cottage rug and there
+ * is no object that would be right in all of them — and because a thing you can
+ * walk onto cannot block the arrival cell it sits on.
+ *
+ * The author is expected to move it onto the real door and then swap the
+ * artwork. That is a smaller job than working out, by hand, which cell in which
+ * map the way back has to name.
+ */
+function makeReturnTrip(e: Exit) {
+  const key = returnPadKey();
+  if (!key) {
+    alert('No walk-on object in the manifest to use as a pad. '
+      + 'Place an object in the destination map and give it the "enter" interaction.');
+    return;
+  }
+  const to: Destination = { place: e.from, x: e.x, y: e.y, facing: 'down' };
+  doc.editProject('return trip', (p) => {
+    const there = worldIn(p, e.to.place);
+    if (!there) return;
+    there.props.push({
+      key,
+      x: Math.max(0, Math.min(there.width - 1, e.to.x)),
+      y: Math.max(0, Math.min(there.height - 1, e.to.y)),
+      interact: {
+        kind: e.kind,
+        to,
+        ...(e.kind === 'travel' ? { effect: 'flash' as const } : {}),
+      },
+    });
+  });
+  selectMap(e.to.place);
+  const there = worldIn(doc.project, e.to.place);
+  if (there) selected = [{ k: 'p', i: there.props.length - 1 }];
+  refreshChrome();
+  requestRender();
+}
+
+/** A walk-on object to stand a connection on, if the manifest has one. */
+function returnPadKey(): string | null {
+  for (const e of atlas.props.values()) if (e.asset.ground) return e.asset.key;
+  return atlas.props.keys().next().value ?? null;
 }
 
 function field(label: string, input: HTMLElement): HTMLElement {
@@ -491,15 +823,247 @@ function buildPropFields(host: HTMLElement, sel: Sel, p: WorldProp) {
   flip.addEventListener('change', () => patch(sel, { flip: flip.checked || undefined }));
   host.append(field('flip', flip));
 
+  /*
+   * Scale is DOWNWARD ONLY — validateWorld rejects anything above 1 — because
+   * the manifest's own scale already states the size the artwork was drawn to
+   * be seen at, and magnifying pixel art past 1:1 is the mistake STYLE_GUIDE
+   * §12 exists to prevent. Making one crate smaller to sit further back is
+   * ordinary set dressing; making one twice the size is a different asset.
+   */
+  host.append(field('scale', numberInput(p.scale ?? 1, 0.05, (v) => patch(sel, {
+    scale: v >= 1 ? undefined : Math.max(0.05, round4(v)),
+  }))));
+  host.append(field('order', numberInput(p.depth ?? 0, 1, (v) => patch(sel, {
+    depth: Math.round(v) || undefined,
+  }))));
+
   if (e) {
     const note = document.createElement('p');
     note.className = 'note';
+    const cells = propCells(e, p).length;
     note.textContent = `${e.frameWidth}x${e.frameHeight} px`
       + `${e.asset.scale ? ` drawn at ${e.asset.scale}x` : ''}`
-      + ` · blocks ${e.asset.collision.length} cell(s)`
-      + ` · depth ${e.asset.depth}${e.asset.ground ? ' · walk-on' : ''}`;
+      + `${p.scale ? ` · instance ${p.scale}x` : ''}`
+      + ` · blocks ${cells} cell(s)`
+      + ` · depth ${e.asset.depth}${p.depth ? ` ${p.depth > 0 ? '+' : ''}${p.depth}` : ''}`
+      + `${e.asset.ground ? ' · walk-on' : ''}`;
     host.append(note);
   }
+
+  buildInteractionFields(host, sel, p);
+}
+
+/* ───────────────────────── the interaction field ─────────────────────────
+ *
+ * WHAT THIS PANEL CAN AND CANNOT DO
+ *
+ * It chooses a KIND from a closed list, and then an IDENTIFIER from content
+ * that already exists and was already approved: a note from notes.ts, a
+ * villager from npcs.ts, a sample or an archive from the investigation. Every
+ * list below is read from the content files, so there is nothing here to keep in
+ * step and nothing here to type.
+ *
+ * There is no box for prose. The only free text is `label`, the verb on the
+ * prompt, capped at LABEL_MAX characters. That is AGENTS.md §4: a tool that
+ * could write what a crate says is a tool that could hand a student a finding
+ * they were supposed to work out. The cap is enforced again in validateWorld,
+ * because the file can also be edited by hand.
+ */
+
+function patchInteract(sel: Sel, change: Partial<Interaction>) {
+  doc.edit('interaction', (w) => {
+    const prop = w.props[sel.i];
+    if (!prop) return;
+    const next: Interaction = { kind: 'none', ...prop.interact, ...change };
+    if (next.kind === 'none') delete prop.interact;
+    else prop.interact = next;
+  });
+}
+
+function head(host: HTMLElement, text: string) {
+  const h = document.createElement('p');
+  h.className = 'group-head';
+  h.textContent = text;
+  host.append(h);
+}
+
+function picker(
+  options: Array<{ value: string; label: string; group?: string }>,
+  value: string | undefined,
+  placeholder: string,
+  onChange: (v: string) => void,
+): HTMLSelectElement {
+  const sel = document.createElement('select');
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = placeholder;
+  none.selected = !value;
+  sel.append(none);
+  const groups = new Map<string, HTMLOptGroupElement>();
+  for (const o of options) {
+    const opt = document.createElement('option');
+    opt.value = o.value;
+    opt.textContent = o.label;
+    opt.selected = o.value === value;
+    if (o.group) {
+      let g = groups.get(o.group);
+      if (!g) {
+        g = document.createElement('optgroup');
+        g.label = o.group;
+        groups.set(o.group, g);
+        sel.append(g);
+      }
+      g.append(opt);
+    } else {
+      sel.append(opt);
+    }
+  }
+  sel.addEventListener('change', () => onChange(sel.value));
+  return sel;
+}
+
+function buildInteractionFields(host: HTMLElement, sel: Sel, p: WorldProp) {
+  head(host, 'Interaction');
+  const it = p.interact;
+  const kind: InteractionKind = it?.kind ?? 'none';
+
+  host.append(field('when used', picker(
+    INTERACTION_KINDS.filter((k) => k !== 'none').map((k) => ({
+      value: k, label: `${k} — ${KIND_VERBS[k]}`,
+    })),
+    kind === 'none' ? undefined : kind,
+    '— nothing —',
+    (v) => patchInteract(sel, { kind: (v || 'none') as InteractionKind }),
+  )));
+
+  if (kind === 'none') {
+    const note = document.createElement('p');
+    note.className = 'note';
+    note.textContent = 'Scenery. Pressing E at it does nothing.';
+    host.append(note);
+    return;
+  }
+
+  if (kind === 'enter' || kind === 'travel') buildDestinationFields(host, sel, p);
+  if (kind === 'examine') {
+    host.append(field('note', picker(
+      NOTES.map((n) => ({ value: n.id, label: n.summary, group: n.group })),
+      it?.note,
+      '— choose an approved note —',
+      (v) => patchInteract(sel, { note: v || undefined }),
+    )));
+  }
+  if (kind === 'talk') {
+    host.append(field('who', picker(
+      atlas.villagers.map((v) => ({ value: v.id, label: v.name || v.id })),
+      it?.npc,
+      '— choose a villager —',
+      (v) => patchInteract(sel, { npc: v || undefined }),
+    )));
+  }
+  if (kind === 'sample' || kind === 'readout') {
+    host.append(field('sample', picker(
+      INVESTIGATION.samples.map((sm) => ({ value: sm.id, label: `${sm.id} — ${sm.label}` })),
+      it?.sample,
+      '— choose a sample —',
+      (v) => patchInteract(sel, { sample: v || undefined }),
+    )));
+  }
+  if (kind === 'document') {
+    host.append(field('document', picker(
+      [{ value: 'brief', label: 'the case brief' }, { value: 'notebook', label: 'the notebook' }],
+      it?.document,
+      '— choose a document —',
+      (v) => patchInteract(sel, { document: v || undefined }),
+    )));
+  }
+  if (kind === 'archive') {
+    host.append(field('archive', picker(
+      INVESTIGATION.tools.map((t) => ({ value: t.name, label: t.name })),
+      it?.archive,
+      '— choose an archive —',
+      (v) => patchInteract(sel, { archive: v || undefined }),
+    )));
+  }
+
+  const label = document.createElement('input');
+  label.type = 'text';
+  label.maxLength = LABEL_MAX;
+  label.value = it?.label ?? '';
+  label.placeholder = KIND_VERBS[kind];
+  label.addEventListener('change', () => patchInteract(sel, {
+    label: label.value.trim() || undefined,
+  }));
+  host.append(field('prompt', label));
+
+  const note = document.createElement('p');
+  note.className = 'note';
+  note.textContent = `The prompt is a verb and nothing else, at most ${LABEL_MAX} `
+    + 'characters. What it shows is written in src/content/, not here.';
+  host.append(note);
+}
+
+function buildDestinationFields(host: HTMLElement, sel: Sel, p: WorldProp) {
+  const it = p.interact!;
+  const to = it.to;
+  host.append(field('goes to', picker(
+    doc.project.worlds.map((w) => ({ value: w.id, label: w.name || w.id })),
+    to?.place,
+    '— choose a map —',
+    (v) => {
+      // Default the arrival to that map's spawn, which is always inside it and
+      // is almost always where you want to come out. 0,0 is a corner that may
+      // well be a wall.
+      const there = worldIn(doc.project, v);
+      patchInteract(sel, {
+        to: {
+          place: v,
+          x: to?.x ?? there?.spawn.x ?? 0,
+          y: to?.y ?? there?.spawn.y ?? 0,
+          ...(to?.facing ? { facing: to.facing } : {}),
+        },
+      });
+    },
+  )));
+  if (!to) return;
+
+  const setTo = (change: Partial<Destination>) => patchInteract(sel, { to: { ...to, ...change } });
+  host.append(
+    field('arrive x', numberInput(to.x, 1, (v) => setTo({ x: Math.max(0, Math.round(v)) }))),
+    field('arrive y', numberInput(to.y, 1, (v) => setTo({ y: Math.max(0, Math.round(v)) }))),
+    field('facing', picker(
+      WORLD_FACINGS.map((f) => ({ value: f, label: f })),
+      to.facing,
+      '— unchanged —',
+      (v) => setTo({ facing: (v || undefined) as Facing | undefined }),
+    )),
+  );
+
+  if (it.kind === 'travel') {
+    host.append(field('effect', picker(
+      [
+        { value: 'fade', label: 'fade — a doorway' },
+        { value: 'flash', label: 'flash — a jump in time' },
+        { value: 'dissolve', label: 'dissolve — slow, cold' },
+      ],
+      it.effect,
+      '— fade —',
+      (v) => patchInteract(sel, { effect: (v || undefined) as Interaction['effect'] }),
+    )));
+  }
+
+  const acts = document.createElement('div');
+  acts.className = 'actions';
+  acts.append(button(
+    'Arrive at its spawn',
+    'Use the destination map\u2019s player start as the arrival cell',
+    () => {
+      const there = worldIn(doc.project, to.place);
+      if (there) setTo({ x: there.spawn.x, y: there.spawn.y });
+    },
+  ));
+  acts.append(button('Open that map', 'Edit the destination', () => selectMap(to.place)));
+  host.append(acts);
 }
 
 function buildPersonFields(host: HTMLElement, sel: Sel, n: WorldNpc) {
@@ -631,7 +1195,19 @@ function resize2(width: number, height: number) {
 function buildProblems() {
   const host = $('problems');
   host.replaceChildren();
+  /*
+   * The open map first, then the project's own problems.
+   *
+   * A project check repeats every world's problems with its id in front, which
+   * is noise here — so those are filtered out by rebuilding exactly the strings
+   * it would have produced. What is left is what only a project can see: a door
+   * to a map that is not here, an arrival cell outside the map it arrives in,
+   * two maps sharing an id.
+   */
   const lines: string[] = [...validateWorld(doc.world)];
+  const perWorld = new Set(doc.project.worlds
+    .flatMap((w) => validateWorld(w).map((m) => `${w.id}: ${m}`)));
+  for (const m of validateProject(doc.project)) if (!perWorld.has(m)) lines.push(m);
   if (terrainError) lines.push(terrainError);
   for (const p of doc.world.props) {
     if (!atlas.props.get(p.key)) lines.push(`no asset called "${p.key}" — it will not draw`);
@@ -655,7 +1231,9 @@ function buildProblems() {
 function updateStatus() {
   const w = doc.world;
   const cell = hoverCell ? `${hoverCell[0]},${hoverCell[1]}` : '—';
-  $('status').textContent = `${w.name}  ·  ${w.width}x${w.height} cells @ ${w.tileSize}px`
+  const maps = doc.project.worlds.length;
+  $('status').textContent = `${doc.project.name} (${maps} map${maps === 1 ? '' : 's'})`
+    + `  ·  ${w.name}  ·  ${w.width}x${w.height} cells @ ${w.tileSize}px`
     + `  ·  ${w.props.length} objects  ·  cursor ${cell}  ·  ${Math.round(cam.zoom * 100)}%`;
   $('zoomlabel').textContent = `${Math.round(cam.zoom * 100)}%`;
   const hints: Record<Tool, string> = {
@@ -1014,22 +1592,63 @@ function onUp(ev: PointerEvent) {
 
 /* ───────────────────────── files ───────────────────────── */
 
-function exportJson() {
-  const text = worldToJson(doc.world);
+function download(text: string, name: string) {
   const blob = new Blob([text], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${doc.world.id || 'world'}.json`;
+  a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+/** The whole project: every map and every connection between them, one file. */
+function exportProject() {
+  const slug = doc.project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  download(projectToJson(doc.project), `${slug || 'project'}.project.json`);
   doc.saved = true;
   refreshChrome();
 }
 
+/**
+ * One map, on its own.
+ *
+ * Still worth having: `PLACES` in src/content/places.ts takes a single world,
+ * and a map lifted out of a project is a complete world — see the note at the
+ * top of project.ts. Its doors will name maps that are not there, which is
+ * exactly what `validateProject` reports when it is imported somewhere else.
+ */
+function exportJson() {
+  download(worldToJson(doc.world), `${doc.world.id || 'world'}.json`);
+  doc.saved = true;
+  refreshChrome();
+}
+
+/**
+ * Open a file, whether it holds a project or a single map.
+ *
+ * Sniffed by trying the project format first and falling back to a world, which
+ * is the behaviour an author expects from one Open button. A world is imported
+ * INTO the open project, replacing the map on screen; a project replaces
+ * everything, which is why it asks.
+ */
 function importJson(text: string) {
+  const asProject = projectFromJson(text);
+  if ('project' in asProject) {
+    if (!doc.saved
+      && !confirm('Replace everything in this editor with the project in that file?')) return;
+    doc.replaceProject(asProject.project);
+    selected = [];
+    material = Object.keys(doc.world.materials)[0] ?? '';
+    buildMaterials();
+    gridVersion = -1;
+    fit();
+    return;
+  }
   const got = worldFromJson(text);
   if ('errors' in got) {
-    alert(`That file is not a world this editor can open:\n\n${got.errors.join('\n')}`);
+    alert('That file is neither a project nor a map this editor can open.\n\n'
+      + `As a project:\n${asProject.errors.join('\n')}\n\n`
+      + `As one map:\n${got.errors.join('\n')}`);
     return;
   }
   doc.replace(got.world);
@@ -1040,51 +1659,33 @@ function importJson(text: string) {
   fit();
 }
 
-function newWorld() {
-  const answer = prompt('New square map — how many cells across?', '24');
-  if (answer === null) return;
-  const size = Math.max(4, Math.min(256, Math.round(Number(answer) || 24)));
-  /*
-   * A new map borrows the quay's tileset, legend and character, because that is
-   * the only 64 px set the project has. It is a starting point, not a
-   * constraint: the legend is in the file and can be edited, and a world that
-   * names a different tileset will load it as long as the manifest has one.
-   */
-  const src = QUAY_PLACE;
-  const fill = Object.entries(src.materials)
-    .find(([, m]) => m.walk)?.[0] ?? Object.keys(src.materials)[0];
-  doc.replace(emptyWorld({
-    id: `village-${size}`,
-    name: `New village ${size}x${size}`,
-    size,
-    tileSize: src.tileSize,
-    tileset: src.tileset,
-    actor: src.actor,
-    materials: JSON.parse(JSON.stringify(src.materials)),
-    fill,
-    tileIndex: src.tileIndex,
-  }));
-  selected = [];
-  material = fill;
-  buildMaterials();
-  gridVersion = -1;
-  fit();
-}
-
+/**
+ * Hand the whole project to the game and open it.
+ *
+ * The PROJECT is staged, not just the map on screen, because the thing most
+ * worth testing is a connection — and a door whose destination was not handed
+ * over leads nowhere. The game reads both keys (see places.ts); the single-world
+ * key is written too, so a tab already open on `?place=draft` still works.
+ *
+ * Written straight to localStorage. Nothing leaves the browser — AGENTS.md §2.
+ */
 function playtest() {
-  // Written straight to the key the game reads; nothing leaves the browser.
-  // See PLAYTEST_KEY in src/content/places.ts.
-  const w = asWorld({ ...doc.world, id: doc.world.id || 'draft' });
-  const problems = validateWorld(w);
+  const problems = validateProject(doc.project);
   if (problems.length) {
-    alert(`This world will not load yet:\n\n${problems.join('\n')}`);
+    alert(`This project will not load yet:\n\n${problems.join('\n')}`);
     return;
   }
   doc.flushDraft();
+  // Play-testing starts on the map being edited, which is what "Play-test" means
+  // while you are looking at one. The project's own `start` is what the game
+  // uses when it is opened without a place.
+  const staged: Project = { ...doc.project, start: doc.current };
+  const w = asWorld({ ...doc.world, id: doc.world.id || 'draft' });
   try {
+    localStorage.setItem(PROJECT_KEY, projectToJson(staged));
     localStorage.setItem(PLAYTEST_KEY, worldToJson(w));
   } catch (e) {
-    alert(`Could not hand the world to the game: ${(e as Error).message}`);
+    alert(`Could not hand the project to the game: ${(e as Error).message}`);
     return;
   }
   window.open('./index.html?place=draft', 'saltwater-playtest');
@@ -1106,8 +1707,9 @@ function wire() {
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button')) {
     b.addEventListener('click', () => setTool(b.dataset.tool as Tool));
   }
-  $('new').addEventListener('click', newWorld);
-  $('export').addEventListener('click', exportJson);
+  $('new').addEventListener('click', newMap);
+  $('export').addEventListener('click', exportProject);
+  $('exportone').addEventListener('click', exportJson);
   $('open').addEventListener('click', () => $<HTMLInputElement>('file').click());
   $<HTMLInputElement>('file').addEventListener('change', async (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
@@ -1166,7 +1768,7 @@ function onKey(e: KeyboardEvent) {
     return;
   }
   if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelection(); return; }
-  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); exportJson(); return; }
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); exportProject(); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }
   if (e.key === 'Escape') { selected = []; refreshChrome(); requestRender(); return; }
   if (e.key === 'v' || e.key === 'V') { setTool('select'); return; }

@@ -49,10 +49,20 @@ npm run editor     # a visual world editor, at /editor.html
 Paint terrain, place 225 supplied objects — harbour, cottage interior, field
 laboratory — nudge decorations off the grid, stand any of nine villagers about
 the place, and play-test the result in the real game.
+
+Several maps at once, too: a village, the cottage you can walk into and a
+laboratory three hundred years away are one **project**, with doors and portals
+between them that the editor keeps in step when a map is renamed, duplicated or
+deleted. An object can be given something to do — a door, an approved note, a
+villager to talk to, an instrument that opens the portable laboratory, a link
+out to an archive. **Load demonstration** in the Maps panel opens three maps
+built that way.
+
 Maps are plain JSON in one format that both the editor and the game read. The
-editor can say *which* villager somebody is; it has no box for writing them a
-line, because dialogue is written against the withholding discipline in
-AGENTS.md §4 and belongs in `src/content/npcs.ts`. **The editor is not in the
+editor can say *which* villager somebody is and *which* approved note a
+noticeboard shows; it has no box for writing either, because that text is
+written against the withholding discipline in AGENTS.md §4 and belongs in
+`src/content/npcs.ts` and `src/content/notes.ts`. **The editor is not in the
 student build** — `npm run build` emits `index.html` only, and the test suite
 asserts it.
 
@@ -114,8 +124,14 @@ marked as such. They contain no gene, no sequence, no coordinate and no mechanis
 ## Tests
 
 ```sh
+npm run test:world                     # the world format, without a browser
+npm run test:project                   # connections, interactions, what notes withhold
+npm run test:manifest                  # the asset manifest and its licence gate
+npm run assets:check                   # the manifest against the files on disk
+
 npm run dev                            # in one terminal
 python3 tests/play.py                  # in another; needs Chrome + websocket-client
+python3 tests/editor.py                # the editor, in the same browser
 ```
 
 Drives headless Chrome over the DevTools Protocol: loads the village, opens the

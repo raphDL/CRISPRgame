@@ -14,7 +14,7 @@
  */
 
 import {
-  ALL_ASSETS, isUsable, type Asset, type PropAsset, type SheetAsset,
+  ALL_ASSETS, footprintOf, isUsable, type Asset, type PropAsset, type SheetAsset,
 } from '../content/assets';
 import { ACTOR_SHEETS } from '../content/tile-index';
 import { NPCS } from '../content/npcs';
@@ -290,10 +290,14 @@ export interface PropBox {
  */
 export function propBox(
   e: PropEntry,
-  p: { x: number; y: number; ox?: number; oy?: number },
+  p: { x: number; y: number; ox?: number; oy?: number; scale?: number },
   tileSize: number,
 ): PropBox {
-  const s = e.asset.scale ?? 1;
+  // The manifest's scale and the instance's, multiplied — the same product
+  // WorldScene.paintProps uses. An instance can only ever make a thing smaller
+  // (validateWorld caps it at 1), because magnifying pixel art past 1:1 is the
+  // mistake STYLE_GUIDE §12 exists to prevent.
+  const s = (e.asset.scale ?? 1) * (p.scale ?? 1);
   const w = e.frameWidth * s;
   const h = e.frameHeight * s;
   const cx = (p.x + 0.5 + (p.ox ?? 0)) * tileSize;
@@ -306,7 +310,33 @@ export function propBox(
   };
 }
 
-/** The cells a prop blocks, from the manifest's footprint. */
-export function propCells(e: PropEntry, p: { x: number; y: number }): Array<[number, number]> {
-  return e.asset.collision.map(([dx, dy]) => [p.x + dx, p.y + dy] as [number, number]);
+/**
+ * The cells a prop blocks.
+ *
+ * Through `footprintOf`, which is the game's own function — so a prop shrunk to
+ * half size blocks the same cells in the editor's overlay as it does under the
+ * player's feet. Working it out here instead is how an editor comes to show a
+ * footprint that is not the one the game uses.
+ */
+export function propCells(
+  e: PropEntry,
+  p: { x: number; y: number; scale?: number },
+): Array<[number, number]> {
+  return footprintOf(e.asset, p);
+}
+
+/**
+ * Where a prop's ANCHOR is, in world pixels: the point the manifest's origin
+ * names, which is what the cell, the depth sort and the footprint all hang off.
+ *
+ * Worth drawing, because it is not the middle of the picture and it is not the
+ * middle of the cell. A bollard's anchor is the bottom of its post; a jetty's
+ * is the bottom centre of a piece that extends over water. Showing it is the
+ * difference between nudging a prop by feel and knowing what you are moving.
+ */
+export function propAnchor(
+  p: { x: number; y: number; ox?: number; oy?: number },
+  tileSize: number,
+): [number, number] {
+  return [(p.x + 0.5 + (p.ox ?? 0)) * tileSize, (p.y + 1 + (p.oy ?? 0)) * tileSize];
 }

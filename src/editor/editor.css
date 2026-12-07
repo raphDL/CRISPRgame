@@ -183,15 +183,17 @@ input[type="search"] { width: 100%; margin-bottom: 8px; }
 
 /* ── the inspector ── */
 
-#inspector .field, #worldprops .field {
+#inspector .field, #worldprops .field, #maps .field {
   display: grid;
   grid-template-columns: 74px 1fr;
   align-items: center;
   gap: 6px;
   margin-bottom: 5px;
 }
-#inspector label, #worldprops label { color: var(--dim); font-size: 11px; }
-#inspector input, #worldprops input, #worldprops select { width: 100%; }
+#inspector label, #worldprops label, #maps label { color: var(--dim); font-size: 11px; }
+#inspector input, #inspector select, #inspector textarea,
+#worldprops input, #worldprops select,
+#maps input { width: 100%; }
 #inspector .key {
   font-family: var(--mono);
   font-size: 11px;
@@ -199,7 +201,46 @@ input[type="search"] { width: 100%; margin-bottom: 8px; }
   word-break: break-all;
   margin-bottom: 7px;
 }
-#inspector .actions { display: flex; gap: 5px; margin-top: 9px; flex-wrap: wrap; }
+#inspector .actions, .actions { display: flex; gap: 5px; margin-top: 9px; flex-wrap: wrap; }
+
+/* ── maps and connections ──
+ *
+ * A map is a row rather than a swatch: the useful thing to see at a glance is
+ * the name and whether anything is wrong with it, not a thumbnail of a map you
+ * are about to open anyway.
+ */
+#maps .map {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 3px;
+  font-size: 12px;
+}
+#maps .map.on { border-color: var(--accent); color: var(--ink); }
+#maps .map .id { font: 10px/1.4 var(--mono); color: var(--dim); }
+#maps .map .start { color: var(--good); font-size: 10px; }
+
+#connections p, #connections .link { margin: 0 0 4px; font-size: 11px; }
+#connections .link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: var(--mono);
+}
+#connections .one-way { color: var(--warn); }
+
+/* A subheading inside the inspector, so the interaction fields read as a group
+ * rather than as more properties of the picture. */
+#inspector .group-head {
+  margin: 11px 0 5px;
+  font: 11px/1.4 var(--mono);
+  letter-spacing: .04em;
+  color: var(--dim);
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
 .note { color: var(--dim); font-size: 11px; margin: 7px 0 0; }
 
 #problems p { margin: 0 0 5px; font-size: 11px; }

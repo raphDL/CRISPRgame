@@ -740,3 +740,65 @@ by eye per material against a real coastline.
 43. **An import must not quietly become an art-direction change.** Wiring those
     pieces in would change how the quay looks. That is a milestone with a visual
     verdict in it, and the verdict is the instructor's.
+
+---
+
+## 17. From world creator to game creator (7 December 2026)
+
+Three maps, two connections, one instrument and one villager, built with the
+editor out of artwork that was already there. The engine did not learn anything
+about CFTR and the content files did not learn anything about Phaser.
+
+### A connection lives on a prop, not in a table
+
+A door is an interaction on an object: `{ kind: 'enter', to: { place, x, y,
+facing } }`. A portal is the same thing with `kind: 'travel'` and an effect. No
+door object, no portal object — the demonstration's cottage door IS the cottage,
+because a prop's footprint is what you face.
+
+44. **If two things differ only in how they look, do not give them two
+    mechanisms.** Three hundred years and a doorway pass the same way in the
+    code and differently on screen, which is the right place for the
+    difference.
+
+Because a connection is one-directional, a pair is two of them, and the editor
+marks an unpaired one rather than hiding the asymmetry.
+
+### The floor problem, and what per-instance scale is for
+
+The supplied packs ship floors as walk-on props, not as terrain tiles, at sizes
+that suit no grid: the laboratory panel is 111 × 104 px for a 64 px cell. A
+floor laid one panel per cell at its drawn size is a grid of overlapping stamps.
+
+`scale` on the INSTANCE, capped at 1, fixes it: 0.62 of 111 px is 69 px, so the
+panels overlap by five pixels and the floor is continuous. The cottage needed no
+scale at all — its boards are 126 px, almost exactly two cells, so they lay on a
+two-cell grid.
+
+45. **The manifest says how big a thing was drawn. A map says how big it wants
+    it here.** Those are different questions, and the second one only ever
+    shrinks: magnifying past 1:1 is §12's mistake with a new name.
+
+### The thing a map editor must not grow
+
+An interaction carries identifiers and nothing else — a note id, a villager id,
+a sample id, an archive's name — plus a verb of at most 24 characters for the
+prompt. There is no field for prose anywhere in the format, the editor has no
+textarea, and `src/content/notes.ts` is BUILT by reading the investigation
+rather than by retyping it.
+
+46. **A tool that can place content must not be able to write it.** The
+    withholding discipline is a property of the content files; an editor with a
+    text box would quietly move it into the hands of whoever is laying out a
+    village. See AGENTS.md §4 and the comment block at the top of `notes.ts`,
+    which lists what is deliberately not placeable and why.
+
+### The stencils, photographed next to the alternative
+
+`node tools/compare-terrain.mjs` writes `docs/shots/terrain-boundaries.png`:
+what ships on the left, the authored border pieces on the right, same cell
+pitch, nothing changed. §16's decision is still open and this is the picture to
+decide it from.
+
+47. **When a decision is somebody else's, hand them the evidence rather than
+    the argument.**

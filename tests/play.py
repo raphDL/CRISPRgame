@@ -277,6 +277,122 @@ try:
     # ── the quay: the scene built on the instructor's artwork ──
 
     b.errors.clear()
+    # ── placed interactions, and the connections between three maps ──
+    #
+    # The demonstration in src/content/demo.ts is used rather than a fixture
+    # built here, so these assertions are about the thing that actually ships.
+    # What is being tested is the whole chain: a prop carries an interaction, the
+    # scene finds it from where the player is standing, and it hands an
+    # IDENTIFIER to the interface — which then shows content that already
+    # existed. Nothing in this path can produce text that was not approved.
+
+    def press_e():
+        b.send("Input.dispatchKeyEvent", type="keyDown", key="e", code="KeyE",
+               windowsVirtualKeyCode=69)
+        b.send("Input.dispatchKeyEvent", type="keyUp", key="e", code="KeyE",
+               windowsVirtualKeyCode=69)
+        b.pump(1.4)
+
+    def prompt():
+        return b.js("""const p = document.querySelector('#prompt');
+                       return p.hidden ? '' : p.textContent;""")
+
+    def face_prop(key):
+        """Stand one cell below a prop and look at it."""
+        at = b.js(f"""const p = __w.placeProps.find(q => q.key === {key!r});
+                      return [p.x, p.y];""")
+        b.js(f"__w.teleport({at[0]}, {at[1] + 1}); __w.face('up');", settle=0.5)
+        return at
+
+    b.goto("http://localhost:5173/?place=demo-village", settle=3.5)
+    check("the demonstration village loads", not b.errors, b.errors[:4])
+    check("and it is the village, at 64 pixels to the cell",
+          b.js("return [__w.place, __w.T];") == ["demo-village", 64])
+    check("the villager placed in it is somebody who already has lines",
+          b.js("""return [__w.npcs.length, __w.npcs[0].npc.name.length > 0,
+                          __w.npcs[0].npc.lines.length > 0];""") == [1, True, True])
+
+    check("nothing in front of you, nothing to press",
+          (b.js("__w.teleport(1, 12); __w.face('down');", settle=0.5), prompt())[1] == "")
+
+    face_prop("q-sign-board")
+    check("facing an object that does something says what E would do",
+          "Read the notice" in prompt(), prompt())
+    press_e()
+    check("and pressing E shows the approved note",
+          b.js("return !document.querySelector('#note').hidden;"))
+    check("the note is real selectable text rather than pixels, because anything "
+          "scientific has to be copyable",
+          b.js("return document.querySelector('#note-body p').textContent.length;") > 20)
+    b.js("document.querySelector('#note .panel-close').click();", settle=0.5)
+
+    face_prop("q-rocks")
+    check("a portal says what it would do too", "Step through" in prompt(), prompt())
+    press_e()
+    b.pump(1.2)
+    check("stepping through the portal arrives in the laboratory",
+          b.js("return __w.place;") == "demo-lab", b.js("return __w.place;"))
+    check("and the player is where the connection said, facing the way it said",
+          b.js("return [__w.player.tx, __w.player.ty, __w.player.dir];") == [11, 8, "up"])
+    check("the laboratory is a different map, not a redressed village",
+          b.js("return [__w.map.width, __w.map.height];") == [14, 10])
+    check("no console errors travelling between maps", not b.errors, b.errors[:4])
+
+    at = face_prop("l-sequencer")
+    check("the instrument says it can be read", "Read the trace" in prompt(), prompt())
+    press_e()
+    check("and it opens the portable laboratory the case already uses",
+          b.js("return !document.querySelector('#lab').hidden;"))
+    check("which shows a reading that already existed, with its own copy button",
+          b.js("""return [document.querySelectorAll('#lab-body [data-sample]').length > 0,
+                          document.querySelectorAll('#lab-body button').length > 0];""")
+          == [True, True])
+    b.js("document.querySelector('#lab .panel-close').click();", settle=0.5)
+
+    face_prop("l-screen-plinth")
+    press_e()
+    check("the archive terminal offers a link OUT rather than an answer",
+          b.js("""const a = document.querySelector('#note-body a');
+                  return [!!a, a && a.target === '_blank', a && /^https?:/.test(a.href)];""")
+          == [True, True, True])
+    b.js("document.querySelector('#note .panel-close').click();", settle=0.5)
+
+    check("the portal works in the other direction as well",
+          (b.js("__w.teleport(11, 7); __w.face('down');", settle=0.5),
+           press_e(), b.js("return __w.place;"))[2] == "demo-village",
+          b.js("return __w.place;"))
+
+    # the door into the cottage. The interaction is on the house itself, so the
+    # cell to press E at is the one in front of its front wall.
+    # The interaction is on the HOUSE, and a house's footprint is the row its
+    # front wall stands on — so the cell to press E at is the one below that row,
+    # not below the picture, which is three cells tall.
+    b.js("__w.teleport(5, 6); __w.face('up');", settle=0.5)
+    check("a door into a building says so", "Go inside" in prompt(), prompt())
+    press_e()
+    check("and leads into the furnished interior",
+          b.js("return __w.place;") == "demo-cottage", b.js("return __w.place;"))
+    check("which is furnished out of the interior pack",
+          b.js("return __w.placeProps.filter(p => p.key.startsWith('i-')).length;") > 15)
+    check("the way out of the interior leads back to the village",
+          (b.js("__w.teleport(6, 8); __w.face('up');", settle=0.5),
+           press_e(), b.js("return __w.place;"))[2] == "demo-village",
+          b.js("return __w.place;"))
+    check("and puts you in front of the house you went into",
+          b.js("return [__w.player.tx, __w.player.ty];") == [5, 6])
+
+    check("talking to the villager shows HER lines and nobody else's",
+          (b.js("""const n = __w.npcs[0];
+                   __w.teleport(n.tx, n.ty + 1); __w.face('up');""", settle=0.5),
+           press_e(),
+           b.js("""return !document.querySelector('#dialogue').hidden
+                   && document.querySelector('#dlg-name').textContent;"""))[2]
+          == b.js("return __w.npcs[0].npc.name;"))
+    b.js("document.querySelector('#dialogue .panel-close')?.click();", settle=0.4)
+
+    check("no console errors anywhere in the demonstration", not b.errors, b.errors[:4])
+    b.shot("p9-demo-village.png")
+
     b.goto("http://localhost:5173/?place=quay", settle=3.5)
     check("the quay loads with no console errors", not b.errors, b.errors[:3])
     check("it draws at 64 pixels to the tile", b.js("return __w.T;")==64)
@@ -324,7 +440,7 @@ try:
     b.goto("http://localhost:5173/editor.html", settle=4.0)
     first = b.js("return __ed.atlas.villagers[0].id;")
     sprite = b.js("return __ed.world.actor.replace(/^actor-/, '');")
-    b.js(f"__ed.world.id = 'draft';"
+    b.js(f"__ed.renameMapTo('draft');"
          f"__ed.placePerson({sprite!r}, 10, 5);"
          f"__ed.placePerson({sprite!r}, 11, 5);"
          f"__ed.doc.edit('who', w => {{ w.npcs[1].npc = {first!r};"
@@ -353,7 +469,8 @@ try:
     check("but the roaming set in the editor overrides the villager's own",
           b.js("return __w.npcs.map(n => n.npc.roam);")==[0, 0])
     check("no console errors with people on the map", not b.errors, b.errors[:3])
-    b.js("localStorage.removeItem('saltwater.playtest');")
+    b.js("localStorage.removeItem('saltwater.playtest');"
+         "localStorage.removeItem('saltwater.project');")
 
     b.goto("http://localhost:5173/?place=quay", settle=3.5)
     b.js("__w.visit('quay');", settle=1.0)

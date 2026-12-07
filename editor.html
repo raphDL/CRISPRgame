@@ -19,9 +19,10 @@
         <span class="brand">SALTWATER<span class="dim"> world editor</span></span>
 
         <span class="group">
-          <button id="new" title="New square map">New</button>
-          <button id="open" title="Open a world JSON file">Open</button>
-          <button id="export" title="Download this world as JSON">Export</button>
+          <button id="new" title="Add a new map to this project">New map</button>
+          <button id="open" title="Open a project, or import one map into this project">Open</button>
+          <button id="export" title="Download this project as JSON">Export</button>
+          <button id="exportone" title="Download only the map on screen">Export map</button>
           <input type="file" id="file" accept="application/json,.json" hidden />
         </span>
 
@@ -86,6 +87,20 @@
       </main>
 
       <aside id="right">
+        <!--
+          Maps first: which map you are editing is the thing most likely to be
+          wrong about what you are looking at, so it sits above everything that
+          describes the map.
+        -->
+        <section>
+          <h2>Maps</h2>
+          <div id="maps"></div>
+          <div id="mapactions" class="actions"></div>
+        </section>
+        <section>
+          <h2>Connections</h2>
+          <div id="connections"></div>
+        </section>
         <section>
           <h2>Selection</h2>
           <div id="inspector"><p class="dim">Nothing selected.</p></div>

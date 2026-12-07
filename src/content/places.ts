@@ -14,9 +14,12 @@
 import { HARBOUR } from './harbour.ts';
 import { HARBOUR as HARBOUR_TILE_INDEX } from './harbour-index.ts';
 import { QUAY } from './quay-scene.ts';
+import { DEMO_PLACES } from './demo.ts';
 import { asWorld, validateWorld, type World } from './world.ts';
+import { validateProject, startWorld, type Project } from './project.ts';
 
 export type { World, WorldProp, Placement } from './world.ts';
+export type { Project } from './project.ts';
 
 /**
  * The 32 px prototype, whose art direction was rejected on 7 December 2026. It
@@ -34,10 +37,17 @@ export const HARBOUR_PLACE: World = asWorld({
 /** The quay, built on the instructor's artwork at 64 px. */
 export const QUAY_PLACE: World = asWorld(QUAY);
 
-/** Every place that ships, by id. `?place=<id>` opens one. */
+/**
+ * Every place that ships, by id. `?place=<id>` opens one.
+ *
+ * The three demonstration maps are in here as ordinary places, which is what
+ * makes the portal and the door between them work when the editor is not
+ * involved: `placeById` is how a connection is resolved, and it looks here.
+ */
 export const PLACES: Record<string, World> = {
   harbour: HARBOUR_PLACE,
   quay: QUAY_PLACE,
+  ...DEMO_PLACES,
 };
 
 /* ───────────────────────── the editor's hand-off ───────────────────────── */
@@ -52,6 +62,16 @@ export const PLACES: Record<string, World> = {
  * AGENTS.md §2.
  */
 export const PLAYTEST_KEY = 'saltwater.playtest';
+
+/**
+ * Where the editor leaves a whole PROJECT — several worlds with doors between
+ * them — so that play-testing a connection can actually follow it.
+ *
+ * Separate from PLAYTEST_KEY rather than replacing it: a single world is still
+ * a complete thing to test, the old key is what `tests/editor.py` and anyone
+ * with a stale tab already use, and reading both costs one line.
+ */
+export const PROJECT_KEY = 'saltwater.project';
 
 /** The id that means "whatever the editor last asked to be played". */
 export const PLAYTEST_ID = 'draft';
@@ -82,8 +102,51 @@ export function playtestWorld(): World | null {
   }
 }
 
-/** The world behind `?place=<id>`, including the editor's draft. */
+/**
+ * Read the editor's staged project, if there is one and it is sound.
+ *
+ * Same contract as `playtestWorld`: bad input returns null and the game carries
+ * on, because a half-built project must not be able to break the page. It is
+ * read fresh each time rather than cached, so a reload in the game tab picks up
+ * what the editor last staged without any channel between them.
+ */
+export function playtestProject(): Project | null {
+  try {
+    const raw = localStorage.getItem(PROJECT_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as unknown;
+    const errors = validateProject(data);
+    if (errors.length) {
+      console.warn('staged project rejected:', errors);
+      return null;
+    }
+    return data as Project;
+  } catch (e) {
+    console.warn('staged project could not be read:', e);
+    return null;
+  }
+}
+
+/**
+ * The world behind `?place=<id>`, including the editor's drafts.
+ *
+ * Order matters. A staged PROJECT is consulted before the places that ship, so
+ * that a project containing a world called "quay" tests its own quay and not
+ * the one in the repository — otherwise a door would lead somewhere the author
+ * cannot see or edit, which is the most confusing failure this whole feature
+ * could have. The shipped places are the fallback, so a project that does not
+ * mention `harbour` can still link to it.
+ */
 export function placeById(id: string): World | null {
-  if (id === PLAYTEST_ID) return playtestWorld();
+  if (id === PLAYTEST_ID) {
+    const project = playtestProject();
+    if (project) return startWorld(project);
+    return playtestWorld();
+  }
+  const project = playtestProject();
+  if (project) {
+    const w = project.worlds.find((x) => x.id === id);
+    if (w) return w;
+  }
   return PLACES[id] ?? null;
 }

@@ -1,7 +1,9 @@
 # The world editor
 
-A local tool for building maps. Terrain, objects and the spawn point — nothing
-else. It is not part of the game that students are served.
+A local tool for building a game out of maps. Terrain, objects, people, the
+spawn point, several maps in one project and the doors between them — and
+nothing that writes content. It is not part of the game that students are
+served.
 
 ![The editor with a 24x24 village open](shots/editor.png)
 
@@ -16,15 +18,29 @@ emit it; see [Why it cannot reach students](#why-it-cannot-reach-students).
 
 ## The five-minute version
 
-1. **New** → type a size (24 is the default) → you get a square grass field.
+1. **New map** → type a size → another square grass field, in the same project.
 2. **Paint** → pick a material swatch → drag on the map. `[` and `]` change the
    brush size.
 3. **Place** → pick an object in the library → click to put one down.
 4. **People** → the last section of the library. Same thing: pick, click.
 5. **Select** → drag things about, `Ctrl/Cmd-D` to duplicate, `Delete` to remove.
 6. **Spawn** → click where the player should start.
-7. **Play-test** → the game opens in a second tab with your map in it.
-8. **Export** → downloads a `.json` file. That file is the map.
+7. **Maps** (right-hand side) → switch between the maps in the project, rename,
+   duplicate, delete, or say which one play-testing opens first.
+8. **Interaction** (in Selection) → give an object something to do: a door into
+   another map, a note to show, an instrument to read.
+9. **Play-test** → the game opens in a second tab with the whole project in it,
+   doors and all.
+10. **Export** → downloads the project as one `.json`. **Export map** downloads
+    only the map on screen.
+
+![The editor with the demonstration project open](shots/editor-project.png)
+
+**Load demonstration**, at the bottom of the Maps panel, opens the three maps in
+`src/content/demo.ts`: a laboratory, a village, a cottage interior, a portal
+between the first two and a door between the last two. It is a copy — editing it
+cannot change what the game ships — and it is the shortest way to see how the
+parts below fit together.
 
 Your work is kept in the browser between visits without you doing anything. The
 export is what makes it a file you own.
@@ -242,6 +258,211 @@ less visible than a staircase, and a hand-drawn set would fix it. Re-run the
 tool and it prints the `edgeFrames` and `cornerFrames` numbers to paste into the
 legend.
 
+### The hand-drawn set that exists, and is not used
+
+`docs/references/Danish Coastal Village Terrain Tileset.png` carries authored
+border strips and corner pieces for eleven materials. Only the fill cells were
+ever taken from it. To see the two side by side:
+
+```
+node tools/compare-terrain.mjs      # writes docs/shots/terrain-boundaries.png
+```
+
+![Generated stencils on the left, the authored pieces on the right](shots/terrain-boundaries.png)
+
+Left: a coastline composed by the game's own terrain system, as shipped. Right:
+the source artwork at the same cell pitch, uncut — a material's patch inside its
+own drawn border, with the loose strips beside it.
+
+The tool changes nothing. **Wiring those pieces in is not an import and has not
+been approved**: the sheet has no pixel grid (a patch cell is 80 x 67 in one
+material and 65 x 45 in another), the pieces are sized to no cell, and there is
+no bottom strip — so the sixteen masks have to be composed from flips and
+overlays and then judged by eye, per material, against a real coastline. It
+would change how the shipped quay looks, which AGENTS.md §8 makes the
+instructor's call.
+
+---
+
+## The demonstration
+
+Three maps built with this editor out of artwork that was already in the
+manifest. `Load demonstration` opens a copy of them; `?place=demo-village`
+plays them.
+
+| | |
+|---|---|
+| ![The village](shots/demo-village.png) | **Saltvik village.** The house on the left IS the door into the cottage — the interaction is on the house, and a prop's footprint is what you face. The stones on the sand are the portal. Mother Bruun is standing in the yard with the lines she already had. |
+| ![The cottage](shots/demo-cottage.png) | **Inside the cottage.** Boards laid on a two-cell grid, because they are 126 px on a 64 px grid and needed no scaling at all. |
+| ![The laboratory](shots/demo-laboratory.png) | **Field laboratory.** Floor panels at `scale: 0.62`, the sequencer opening the portable laboratory on an existing sample, and a terminal that links out to ClinVar rather than answering anything. |
+
+---
+
+## Several maps, one project
+
+A **project** is a set of maps that know about each other: a village, the
+cottage you can walk into, and a laboratory three hundred years away. The Maps
+panel on the right is the whole of it.
+
+| | |
+|---|---|
+| Click a map | Open it. Switching is not an edit and there is nothing to undo. |
+| **New map** | Another map, borrowing the OPEN map's cell size, tileset, legend and character — because the usual reason to add one is that the map you are looking at needs an inside. |
+| **Duplicate** | A copy under a free id. Doors that pointed at the ORIGINAL ITSELF are repointed at the copy; doors to other maps are left alone. |
+| **Rename** | Changes the name and the id, and follows every door in every other map that named it. This is why the id is not edited in the World panel. |
+| **Delete** | Removes it. Doors that led to it are LEFT, and listed under Problems. |
+| **Set as start** | Which map the project opens on. |
+
+Every map is a complete world on its own (`src/content/world.ts`) and can be
+exported alone with **Export map**. A project is a thin wrapper — a name, a list
+of worlds and which one starts — and the connections live on the props inside
+each map rather than in a table, so lifting one map out of a project still gives
+you a map.
+
+**Export** writes the project. **Open** takes either: a project replaces
+everything, a single map replaces the map on screen.
+
+### Problems, and what only a project can see
+
+The Problems panel lists what is wrong with the open map, and then the three
+things that only make sense across maps: a door to a map that is not in the
+project, an arrival cell outside the map it arrives in, and two maps sharing an
+id. Those are the failures that look fine in the editor and give a black screen
+in the game.
+
+An arrival on a cell you cannot stand on is **not** an error. Half-built maps
+are normal, and the game clears a space on arrival.
+
+---
+
+## Doors, portals and the Connections panel
+
+A connection is an ordinary object with an interaction on it. There is no door
+object and no portal object: a house, a pad, a standing stone or a trapdoor can
+all be one, which is why the demonstration's cottage door is the cottage.
+
+```
+Interaction  →  enter        a doorway. Fades.
+                travel       the same thing, with a transition of its own.
+   goes to   →  a map in this project
+   arrive    →  a cell in that map, and optionally which way to face
+   effect    →  fade · flash · dissolve        (travel only)
+```
+
+`enter` and `travel` are **the same mechanism**. A temporal portal is a door
+with a white flash on it; the difference is cosmetic and deliberately so.
+
+The Connections panel lists every connection in the project, both ends:
+
+```
+village 5,5 ↔ cottage 6,8
+cottage 6,8 ↔ village 5,6
+lab 11,7  →  village 15,9        one way
+```
+
+Click a line to open that end. **Make the return trip** builds the other half:
+it puts a walk-on pad in the destination, on the arrival cell, pointing back at
+the cell the first exit stands on. Move it onto the real door and swap the
+artwork — the hard part it saves you is working out which cell in which map the
+way back has to name.
+
+**Bidirectional means two exits, not one object.** That is why the panel marks a
+one-way connection instead of hiding the asymmetry: the only way to keep a pair
+honest is to make the gap visible.
+
+### Why "one cell" is what counts as paired
+
+A door's return trip lands you in FRONT of the door rather than inside it. An
+exact test would call that pair one-way; a cell of tolerance calls it what it
+is. See `returnTripFor` in `src/content/project.ts`.
+
+---
+
+## What a placed object does
+
+The **Interaction** field in the Selection panel. Nine kinds, a closed list:
+
+| | |
+|---|---|
+| none | Scenery. Pressing E at it does nothing. |
+| examine | Shows an approved note (`src/content/notes.ts`). |
+| talk | Speaks an existing villager's existing lines (`src/content/npcs.ts`). |
+| enter | A doorway into another map. |
+| travel | The same, with a transition. |
+| collect a sample | Records a sample as taken and opens the portable laboratory. |
+| laboratory readout | Opens the portable laboratory on a sample, without taking it. |
+| open a document | The case brief, or the notebook. |
+| external archive | What an archive is for, and the link out to it, from the investigation's own `tools`. |
+
+Every one of them takes an **identifier chosen from a list**, never text. The
+lists are read from the content files, so registering a note or a sample there
+makes it appear here and nothing has to be kept in step.
+
+The one free-text field is **prompt**: the verb shown above the controls when
+you stand in front of the thing — "Read the notice", "Step through". It is
+capped at 24 characters, in the editor and again in `validateWorld`, and it is
+never shown as content. Leave it empty and the kind's own verb is used.
+
+### Why there is no box to type what it says
+
+The same reason there is none for dialogue, and it is the whole of the restraint
+in this tool. A crate that says the wrong helpful thing destroys a case as
+thoroughly as printing the answer key — AGENTS.md §4. So the format has no field
+for prose (`Interaction` in `world.ts` has `note`, `npc`, `sample`, `document`,
+`archive` and nothing else), the editor has no textarea at all, and both facts
+are asserted by `tests/editor.py` and `tests/project.mjs`.
+
+`notes.ts` is built by READING `investigation.ts` rather than by retyping it, so
+a placeable note cannot drift from the case. What is deliberately absent from it
+— the conclusion, a finding's reward text, a finding's question — is listed at
+the top of that file with the reason for each.
+
+### The instrument displays; it does not interpret
+
+`collect a sample` and `laboratory readout` open the portable laboratory the
+case already has: the same rows, the same selectable text, the same copy button,
+the same links out. Pressing E on a machine in a map does not analyse anything.
+AGENTS.md §2.
+
+---
+
+## Scale, order and footprints
+
+Three per-instance fields on a placed object, under the nudges:
+
+| | |
+|---|---|
+| **scale** | Multiplies the manifest's. **1 or less** — see below. |
+| **order** | A render-order nudge in ROWS. +1 draws it as though it stood a row further down; -1, a row further back. |
+| **flip** | Mirrors it horizontally. |
+
+Scale is downward only, and `validateWorld` rejects anything above 1. The
+manifest already states the size the artwork was drawn to be seen at;
+magnifying pixel art past 1:1 is the mistake STYLE_GUIDE §12 exists to prevent.
+Making one crate smaller so it sits further back is set dressing. Making one
+twice the size is a different asset.
+
+The demonstration's laboratory floor is the intended use: a 111 px floor panel
+at `scale: 0.62` is 69 px on a 64 px grid, so the panels overlap by a few pixels
+and the floor reads as continuous instead of gridded.
+
+### Seeing what you are about to block
+
+Select a prop and the editor draws, on top of it:
+
+- **the cells it blocks**, outlined in red — through `footprintOf`, the game's
+  own function, so a shrunk prop shows the footprint the game will actually use;
+- **its anchor**, a yellow cross — the point the manifest's origin names, which
+  is what the cell, the depth sort and the footprint all hang off. It is not the
+  middle of the picture and not the middle of the cell.
+
+The ghost under the pointer shows its footprint too, before you commit to it.
+The **Collision** checkbox in the toolbar shows every footprint on the map at
+once, plus terrain that blocks.
+
+A footprint never shrinks to nothing: a prop scaled to a quarter still blocks at
+least one cell, so a thing cannot become walk-through by accident.
+
 ---
 
 ## The file
@@ -262,8 +483,14 @@ is no conversion step: what you export is what the game loads.
   "terrain": ["wwfssggggggggggggccg", "..."],
   "materials": { "g": { "tile": "quayGrass", "frames": [0, 0, 1], "priority": 4, "walk": true } },
   "props": [
-    { "key": "q-house-gabled", "x": 8, "y": 4 },
-    { "key": "q-lamp-small", "x": 6, "y": 5, "ox": 0.25, "oy": -0.5 }
+    { "key": "q-house-gabled", "x": 8, "y": 4,
+      "interact": {                       // optional; see "What a placed object does"
+        "kind": "enter",
+        "to": { "place": "cottage", "x": 6, "y": 8, "facing": "up" },
+        "label": "Go inside"              // a verb, at most 24 characters
+      } },
+    { "key": "q-lamp-small", "x": 6, "y": 5, "ox": 0.25, "oy": -0.5 },
+    { "key": "l-floor-pale", "x": 3, "y": 2, "scale": 0.62, "depth": -1 }
   ],
   "npcs": [
     { "sprite": "quay", "x": 10, "y": 5, "facing": "left", "npc": "bruun" }
@@ -272,7 +499,21 @@ is no conversion step: what you export is what the game loads.
 }
 ```
 
-`npcs` is optional; a map without people simply has no key.
+`npcs` is optional; a map without people simply has no key. So are `interact`,
+`scale` and `depth` on a prop — a map that uses none of them is byte-for-byte
+the file it was before this existed.
+
+A **project** wraps the same worlds without changing them
+(`src/content/project.ts`):
+
+```jsonc
+{
+  "format": 1,
+  "name": "Demonstration — three places",
+  "start": "demo-village",
+  "worlds": [ /* ... complete World objects, exactly as above ... */ ]
+}
+```
 
 ### Cells are not pixels
 
@@ -293,16 +534,27 @@ Exporting gives you a file. To make it a place the game knows about:
    `quay-scene.ts` — the format is the same object).
 2. Add one line to `PLACES` in `src/content/places.ts`.
 
+For several connected maps, the same thing with the project's worlds:
+`src/content/demo.ts` exports its three as `DEMO_PLACES` and `places.ts` spreads
+them into `PLACES`. Every map a door can name has to be in there, because
+`placeById` is how a connection is resolved when the editor is not involved.
+
 Nothing in `src/game/` changes. That is the rule in AGENTS.md §6.
 
 ---
 
 ## Play-testing
 
-**Play-test** writes the world to `localStorage` under `saltwater.playtest` and
-opens `./index.html?place=draft`. The game validates it on the way in and falls
-back to the village if it is unsound, so a half-finished map cannot break the
-page.
+**Play-test** writes the whole PROJECT to `localStorage` under
+`saltwater.project` — and the open map alone under `saltwater.playtest`, which
+is the older key — then opens `./index.html?place=draft`. The project is
+written whole because the thing most worth testing is a connection, and a door
+whose destination was not handed over leads nowhere.
+
+The game validates both on the way in and falls back to the village if they are
+unsound, so a half-finished map cannot break the page. A staged project is
+consulted BEFORE the places that ship, so a project containing a map called
+`quay` tests its own quay rather than the one in the repository.
 
 Nothing is transmitted anywhere. LocalStorage is used because a world is tens of
 kilobytes — too much for a URL — and this project has no backend to post it to.
@@ -350,6 +602,11 @@ No dialogue editing, no scheduling, no scientific content, no scripting. Those
 live in `src/content/npcs.ts` and `src/content/investigation.ts` and they are the
 instructor's.
 
+It can give an object an interaction, and the interaction can name a note, a
+villager, a sample or an archive that ALREADY EXISTS. It cannot write one, and
+there is no field in the format to keep one in. Adding a note is an edit to
+`src/content/notes.ts` with the case's INSTRUCTOR_NOTES.md open beside it.
+
 It can place a person, and say which existing villager they are — see
 [People](#people). It cannot write them a line. That boundary is the whole of the
 restraint here, and it is not squeamishness about scope: a tool that let anyone
@@ -363,6 +620,7 @@ cannot give the barrel an opinion.
 
 ```
 npm run test:world      # the format: validation, resize, round-trips, the build gate
+npm run test:project    # connections and interactions, and what notes.ts withholds
 python3 tests/editor.py # the editor in a real browser (needs npm run dev)
 python3 tests/play.py   # the game, including the places that ship
 npm run assets:check    # the manifest against the files on disk

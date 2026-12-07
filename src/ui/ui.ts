@@ -16,6 +16,7 @@ import { bus } from '../game/systems/bus';
 import { INVESTIGATION, type Finding } from '../content/investigation';
 import { isCorrect } from '../game/systems/answers';
 import { NPCS, type Npc } from '../content/npcs';
+import { noteById } from '../content/notes';
 import { PORTRAIT_INDEX } from '../content/portrait-index';
 import { audio } from '../game/systems/audio';
 
@@ -36,6 +37,8 @@ interface Save {
   notes: Record<string, string>;
   met: string[];
   lineIndex: Record<string, number>;
+  /** Samples picked up off a map, by id. */
+  took: string[];
 }
 
 const save: Save = load();
@@ -43,9 +46,9 @@ const save: Save = load();
 function load(): Save {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return { solved: [], notes: {}, met: [], lineIndex: {}, ...JSON.parse(raw) };
+    if (raw) return { solved: [], notes: {}, met: [], lineIndex: {}, took: [], ...JSON.parse(raw) };
   } catch { /* a corrupt save is not worth crashing over */ }
-  return { solved: [], notes: {}, met: [], lineIndex: {} };
+  return { solved: [], notes: {}, met: [], lineIndex: {}, took: [] };
 }
 
 function persist() {
@@ -111,6 +114,7 @@ function renderLab() {
   for (const sample of INVESTIGATION.samples) {
     const card = document.createElement('section');
     card.className = 'sample';
+    card.dataset.sample = sample.id;
     card.innerHTML = `<h3>${sample.label}</h3><p class="prov">${sample.provenance}</p>`;
     const dl = document.createElement('dl');
     for (const row of sample.readout) {
@@ -147,6 +151,88 @@ function renderLab() {
     tools.append(a);
   }
   host.append(tools);
+}
+
+/* ───────────────────────── what a placed object shows ─────────────────────────
+ *
+ * Five of the nine interaction kinds end here. Every one of them is given an
+ * ID and looks the content up: an approved note, a sample, a document, an
+ * archive. None of them is given text.
+ *
+ * That is the whole safety property of placing interactive objects in a map
+ * editor, and it is worth stating where the code is rather than only in
+ * AGENTS.md: a signpost can show you something the instructor wrote and
+ * approved, and it cannot show you anything else. An id that names nothing
+ * shows nothing and warns in the console — a map saved before a sample was
+ * renamed is a mistake to fix, not a reason to crash.
+ */
+
+/** The note panel, used for an approved note and for an archive's rationale. */
+function showNote(title: string, body: string, link?: { href: string; text: string }) {
+  $('#note-title').textContent = title;
+  const host = $('#note-body');
+  host.innerHTML = '';
+  const p = document.createElement('p');
+  p.textContent = body;
+  host.append(p);
+  if (link) {
+    /*
+     * The only network this game does is a link the student clicks, and it
+     * opens in a new tab — AGENTS.md §2. It is an anchor rather than a
+     * window.open so that it behaves like a link: middle-click, copy address,
+     * and a visible destination.
+     */
+    const a = document.createElement('a');
+    a.href = link.href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.className = 'tool';
+    a.textContent = link.text;
+    host.append(a);
+  }
+  show('note');
+}
+
+function examine(id: unknown) {
+  const note = noteById(typeof id === 'string' ? id : undefined);
+  if (!note) { console.warn(`examine names note "${id}", which does not exist`); return; }
+  showNote('Note', note.text);
+}
+
+function openArchive(name: unknown) {
+  const tool = INVESTIGATION.tools.find((t) => t.name === name);
+  if (!tool) { console.warn(`archive names "${name}", which is not one of this case's tools`); return; }
+  showNote(tool.name, tool.why, { href: tool.url, text: `Open ${tool.name} in a new tab` });
+}
+
+/**
+ * A sample, collected or read.
+ *
+ * Both open the portable laboratory, because that is where a reading lives and
+ * there is no second place for one. `collect` and `readout` differ only in
+ * whether the sample is recorded as taken first. The instrument DISPLAYS and
+ * EXPORTS; it does not interpret, and pressing E on a machine in a map does not
+ * change that — AGENTS.md §2.
+ */
+function openSample(id: unknown, collect: boolean) {
+  const sample = INVESTIGATION.samples.find((sm) => sm.id === id);
+  if (!sample) { console.warn(`no sample "${id}"`); return; }
+  if (collect && !save.took.includes(sample.id)) {
+    save.took.push(sample.id);
+    persist();
+  }
+  renderLab();
+  show('lab');
+  // Scroll the one that was used into view. With one sample this does nothing;
+  // with six it is the difference between "it opened the laboratory" and "it
+  // showed me the swab I just took".
+  $(`#lab-body [data-sample="${CSS.escape(sample.id)}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
+function openDocument(id: unknown) {
+  if (id === 'notebook') { renderNotebook(); show('notebook'); return; }
+  if (id === 'brief' || id === 'case') { show('brief'); return; }
+  console.warn(`no document "${id}"`);
 }
 
 /* ───────────────────────── the notebook ───────────────────────── */
@@ -332,6 +418,30 @@ export function initUi() {
     `url("${import.meta.env.BASE_URL}assets/portraits.png")`;
 
   bus.on('dialogue', (npc) => speak(npc as Npc));
+  bus.on('examine', examine);
+  bus.on('archive', openArchive);
+  bus.on('document', openDocument);
+  bus.on('collect', (id) => openSample(id, true));
+  bus.on('readout', (id) => openSample(id, false));
+  /*
+   * What E would do right now, sent by the world whenever what is in front of
+   * the player changes. An empty string hides the line rather than clearing it,
+   * because a box that sits there empty is still furniture.
+   *
+   * It is a verb and nothing else — "Read the label", not what the label says.
+   * The prompt is a hint that something is interactive; the content is behind
+   * the key press, where the panel can show approved text and nothing else.
+   */
+  bus.on('prompt', (verb) => {
+    const el = $('#prompt');
+    const text = typeof verb === 'string' ? verb : '';
+    el.hidden = !text;
+    el.innerHTML = '';
+    if (!text) return;
+    const key = document.createElement('kbd');
+    key.textContent = 'E';
+    el.append(key, document.createTextNode(text));
+  });
   bus.on('place', (name) => { $('#hud-place').textContent = String(name); });
   bus.on('clock', (t) => { $('#hud-clock').textContent = String(t); });
 

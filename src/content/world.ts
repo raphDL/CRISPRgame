@@ -36,6 +36,122 @@ import type { Material } from '../game/systems/terrain.ts';
 /** The format version. Bumped only for a change that breaks old files. */
 export const WORLD_FORMAT = 1;
 
+/** Which way somebody is turned. One list, used by people and by arrivals. */
+export type Facing = 'down' | 'left' | 'right' | 'up';
+export const FACINGS: readonly Facing[] = ['down', 'left', 'right', 'up'];
+
+/**
+ * Where a connection goes.
+ *
+ * ONE shape for every kind of going-somewhere. A door into a cottage, a stair,
+ * and a portal that moves the investigator three hundred years are the same
+ * operation — leave this world at this cell, arrive in that world at that cell
+ * — and they differ only in what it looks like while it happens. Giving the
+ * portal its own mechanism would mean two sets of bugs about arrival positions.
+ */
+export interface Destination {
+  /** The `id` of another world. Resolved at travel time, not at save time. */
+  place: string;
+  /** The CELL to arrive on. */
+  x: number;
+  y: number;
+  /** Which way to face on arrival. Defaults to whatever you were facing. */
+  facing?: Facing;
+}
+
+/**
+ * The kinds of thing a placed object can do when you press E at it.
+ *
+ * This is a CLOSED list, and that is the point. Every kind is wired to a piece
+ * of the game that already exists and is already approved: `talk` to a villager
+ * in npcs.ts, `sample` and `readout` to the portable laboratory,
+ * `archive` to one of the external links the investigation already names,
+ * `examine` to an approved note. The editor chooses among them and supplies an
+ * IDENTIFIER. It never supplies text.
+ *
+ * Adding a tenth kind is a code change here and in WorldScene, reviewed like
+ * any other. That is deliberate: an editor that could invent a new kind of
+ * interaction could invent a new way to tell a student the answer.
+ */
+export type InteractionKind =
+  | 'none'
+  | 'examine'
+  | 'talk'
+  | 'enter'
+  | 'sample'
+  | 'document'
+  | 'readout'
+  | 'archive'
+  | 'travel';
+
+export const INTERACTION_KINDS: readonly InteractionKind[] = [
+  'none', 'examine', 'talk', 'enter', 'sample', 'document', 'readout',
+  'archive', 'travel',
+];
+
+/**
+ * What a placed object does.
+ *
+ * WHAT THIS DELIBERATELY DOES NOT CARRY: any prose at all.
+ *
+ * Every field below is an id into content that exists elsewhere and was
+ * approved there — `note` into NOTES in notes.ts, `npc` into NPCS in npcs.ts,
+ * `sample` into the investigation's samples, `archive` into its list of
+ * external tools. There is no `text`, no `message`, no `says`, and there will
+ * not be. See AGENTS.md §4: a villager — or a signpost — that says the wrong
+ * helpful thing destroys a case as thoroughly as printing the answer key, and
+ * atmosphere is the channel nobody audits.
+ *
+ * `label` is the single exception and it is constrained: it is the verb on the
+ * prompt ("Read", "Enter", "Step through"), it is capped in length, and it is
+ * never shown as content. A verb cannot carry a finding.
+ */
+export interface Interaction {
+  kind: InteractionKind;
+  /** For `enter` and `travel`. */
+  to?: Destination;
+  /**
+   * How the change of place looks. `fade` is the plain one every door uses;
+   * `flash` and `dissolve` are for a portal, so three hundred years do not
+   * pass the same way as a doorway. Purely cosmetic.
+   */
+  effect?: 'fade' | 'flash' | 'dissolve';
+  /** For `examine`: an id in NOTES (src/content/notes.ts). */
+  note?: string;
+  /** For `talk`: a villager id in NPCS (src/content/npcs.ts). */
+  npc?: string;
+  /** For `sample` and `readout`: a sample id in the investigation. */
+  sample?: string;
+  /** For `document`: a document id the interface knows — `brief`, `notebook`. */
+  document?: string;
+  /** For `archive`: the `name` of one of the investigation's external tools. */
+  archive?: string;
+  /** The verb on the prompt. At most 24 characters; see above. */
+  label?: string;
+}
+
+/** The cap on `Interaction.label`, enforced by validateWorld. */
+export const LABEL_MAX = 24;
+
+/**
+ * The verb used when an interaction has no `label` of its own.
+ *
+ * Here rather than in the game so that the editor can show the author the same
+ * words the player will read, without the editor importing a scene. They are
+ * verbs for the same reason `label` is capped: see Interaction above.
+ */
+export const KIND_VERBS: Record<InteractionKind, string> = {
+  none: '',
+  examine: 'Take a look',
+  talk: 'Speak to them',
+  enter: 'Go in',
+  sample: 'Collect the sample',
+  document: 'Read it',
+  readout: 'Read the instrument',
+  archive: 'Look it up',
+  travel: 'Step through',
+};
+
 export interface WorldProp {
   /** An asset key from the manifest — `PROPS`/`QUAY_PROPS` in assets.ts. */
   key: string;
@@ -61,6 +177,31 @@ export interface WorldProp {
   frame?: number;
   /** Flip horizontally. */
   flip?: boolean;
+  /**
+   * Draw this one instance at this fraction of the size the manifest gives it.
+   *
+   * MULTIPLIES the manifest's `scale`; it does not replace it. The manifest
+   * knows the artwork — that a particular crate was drawn half again too big —
+   * and that correction should survive somebody making one crate smaller than
+   * the rest. Scaling DOWN only, for the reason on PropAsset.scale.
+   *
+   * The collision footprint follows the drawn width. A barrel shrunk to a
+   * quarter must not go on blocking a whole cell: a thing that blocks ground it
+   * does not cover is the most annoying bug a map can have, and it is invisible
+   * until somebody walks into nothing.
+   */
+  scale?: number;
+  /**
+   * Nudge the rendering order, in rows.
+   *
+   * Depth is (row + the asset's anchor), so two things standing on the same row
+   * sort by declaration order, which is arbitrary. +0.1 puts this one in front
+   * of its neighbour without moving it. Small numbers: a whole 1 here is a prop
+   * pretending to be on the next row, and `y` is the honest way to say that.
+   */
+  depth?: number;
+  /** What pressing E at it does. Absent is the same as `{ kind: 'none' }`. */
+  interact?: Interaction;
 }
 
 /**
@@ -96,7 +237,7 @@ export interface WorldNpc {
   x: number;
   y: number;
   /** Which way they face when still. */
-  facing?: 'down' | 'left' | 'right' | 'up';
+  facing?: Facing;
   /** How many cells they wander within. 0 or absent means they stay put. */
   roam?: number;
   /** The id of a villager in npcs.ts whose name and lines they use. */
@@ -242,6 +383,67 @@ export function resizeWorld(w: World, width: number, height: number, fill: strin
  * against the live manifest, where it can say which keys, and a world is still
  * a valid world if a pack has been unapproved since it was saved.
  */
+/**
+ * What is wrong with one interaction, as sentences.
+ *
+ * Each kind is checked for the ONE field it cannot work without. A `travel`
+ * with no destination is a portal to nowhere, which in the game is a prompt
+ * that does nothing and in the editor is work somebody thinks they have done.
+ *
+ * It deliberately does NOT check that `note`, `npc`, `sample` or `archive` name
+ * something that exists: those live in other content files which this one must
+ * not import — world.ts is read by the editor, by the game and by Node in the
+ * tests, and dragging the investigation in behind it would make the format
+ * depend on the case. The editor checks them against the live lists, where it
+ * can say which id, and the game falls back quietly. Same reasoning as asset
+ * keys, which this function has never checked either.
+ */
+function interactionProblems(it: unknown, w: Partial<World>): string[] {
+  if (it === undefined) return [];
+  if (typeof it !== 'object' || it === null) return ['interact is not an object'];
+  const i = it as Partial<Interaction>;
+  const out: string[] = [];
+  if (!i.kind || !INTERACTION_KINDS.includes(i.kind)) {
+    return [`interaction kind ${JSON.stringify(i.kind)} is not one of `
+      + INTERACTION_KINDS.join(', ')];
+  }
+  const needs: Partial<Record<InteractionKind, keyof Interaction>> = {
+    examine: 'note', talk: 'npc', sample: 'sample', document: 'document',
+    readout: 'sample', archive: 'archive',
+  };
+  const need = needs[i.kind];
+  if (need && !i[need]) out.push(`a "${i.kind}" interaction needs a ${need}`);
+
+  if (i.kind === 'enter' || i.kind === 'travel') {
+    const to = i.to;
+    if (!to || typeof to.place !== 'string' || !to.place) {
+      out.push(`a "${i.kind}" interaction needs a destination place`);
+    } else if (!Number.isInteger(to.x) || !Number.isInteger(to.y)) {
+      out.push(`the destination in ${to.place} is not a whole cell`);
+    } else if (to.x < 0 || to.y < 0) {
+      out.push(`the destination in ${to.place} is at ${to.x},${to.y}`);
+    } else if (to.place === w.id && (to.x >= (w.width ?? 0) || to.y >= (w.height ?? 0))) {
+      // Only checkable when it points back into THIS world; another world's
+      // size is not knowable from here. validateProject does the rest.
+      out.push(`the destination ${to.x},${to.y} is outside ${to.place}`);
+    }
+    if (to?.facing && !FACINGS.includes(to.facing)) {
+      out.push(`arrival facing "${to.facing}" is not a direction`);
+    }
+  }
+  if (i.effect && !['fade', 'flash', 'dissolve'].includes(i.effect)) {
+    out.push(`effect "${i.effect}" is not fade, flash or dissolve`);
+  }
+  if (i.label !== undefined) {
+    if (typeof i.label !== 'string') out.push('label is not a string');
+    else if (i.label.length > LABEL_MAX) {
+      out.push(`label is ${i.label.length} characters; at most ${LABEL_MAX}. `
+        + 'It is a verb on a prompt, not a place to write something');
+    }
+  }
+  return out;
+}
+
 export function validateWorld(w: unknown): string[] {
   const out: string[] = [];
   const bad = (m: string) => { out.push(m); };
@@ -294,6 +496,20 @@ export function validateWorld(w: unknown): string[] {
       } else if (p.x < 0 || p.y < 0 || p.x >= (o.width ?? 0) || p.y >= (o.height ?? 0)) {
         bad(`prop ${i} (${p.key}) is at ${p.x},${p.y}, outside the map`);
       }
+    });
+  }
+  if (Array.isArray(o.props)) {
+    o.props.forEach((p, i) => {
+      for (const [k, v] of [['scale', p?.scale], ['depth', p?.depth]] as const) {
+        if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v))) {
+          bad(`prop ${i} (${p?.key}) has a ${k} that is not a number`);
+        }
+      }
+      // Scaling up would have to invent pixels; see PropAsset.scale.
+      if (p?.scale !== undefined && (p.scale <= 0 || p.scale > 1)) {
+        bad(`prop ${i} (${p.key}) is scaled ${p.scale}; must be above 0 and at most 1`);
+      }
+      for (const m of interactionProblems(p?.interact, o)) bad(`prop ${i} (${p?.key}): ${m}`);
     });
   }
   if (o.npcs !== undefined) {

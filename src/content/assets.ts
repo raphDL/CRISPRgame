@@ -130,6 +130,40 @@ export const PACKS: AssetPack[] = [
   },
 ];
 
+/**
+ * The cells a placed prop actually blocks.
+ *
+ * The manifest's `collision` is the footprint of the artwork AT ITS MANIFEST
+ * SIZE. A world may draw one instance smaller (`WorldProp.scale`), and then the
+ * manifest footprint is a lie: a barrel shrunk to a quarter would go on
+ * blocking the whole cell beside it, and a thing that blocks ground it does not
+ * cover is the most annoying bug a map can have — invisible until somebody
+ * walks into nothing.
+ *
+ * So the footprint shrinks with the picture: keep the cells nearest the origin
+ * and drop the outermost, rounding to at least one. The SHAPE is the
+ * manifest's, which is the part that needed a human; only how much of it
+ * survives is derived.
+ *
+ * At scale 1 — which is almost every prop — this returns exactly the manifest's
+ * footprint translated onto the cell, so nothing existing moves.
+ *
+ * The parameter is structural rather than `WorldProp` on purpose: this file is
+ * the manifest and must not come to depend on the world format.
+ */
+export function footprintOf(
+  a: PropAsset,
+  at: { x: number; y: number; scale?: number },
+): Array<[number, number]> {
+  const cells = a.collision;
+  const k = at.scale ?? 1;
+  const keep = k >= 1 ? cells.length : Math.max(1, Math.round(cells.length * k));
+  const chosen = keep >= cells.length
+    ? cells
+    : [...cells].sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1])).slice(0, keep);
+  return chosen.map(([dx, dy]) => [at.x + dx, at.y + dy] as [number, number]);
+}
+
 export function packOf(id: string | undefined): AssetPack | null {
   if (!id) return null;
   return PACKS.find((p) => p.id === id) ?? null;

@@ -72,6 +72,31 @@ html, body {
   pointer-events: none;
 }
 #hud .spacer { flex: 1; }
+
+/*
+ * The interaction prompt: what E would do, just above the controls line.
+ *
+ * Sits in the same place whatever it says, so it does not shift the page as you
+ * walk past things, and it is `hidden` rather than empty when there is nothing
+ * to say — an empty box that reserves space is still something on screen.
+ */
+#prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 2.6rem;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: .3rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(10, 12, 16, .82);
+  color: var(--ink);
+  font-size: .92rem;
+  letter-spacing: .02em;
+  pointer-events: none;
+  z-index: 4;
+}
+#prompt kbd { margin-right: .35rem; }
 #hud .sep { opacity: .45; }
 #hud-place { text-transform: uppercase; color: var(--ink); }
 

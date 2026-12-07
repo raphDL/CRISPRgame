@@ -13,7 +13,10 @@
 
 import { buildTerrain, type TerrainGrid } from '../game/systems/terrain';
 import type { World } from '../content/world';
-import { FACINGS, npcBox, propBox, type ActorEntry, type Atlas, type PropEntry } from './atlas';
+import {
+  FACINGS, npcBox, propAnchor, propBox, propCells,
+  type ActorEntry, type Atlas, type PropEntry,
+} from './atlas';
 
 /** What is selected: a prop or a person, by index into its own list. */
 export interface Sel { k: 'p' | 'n'; i: number }
@@ -30,7 +33,9 @@ export interface Overlays {
   collision: boolean;
   selected: Sel[];
   /** A prop being dragged or about to be placed, drawn as a ghost. */
-  ghost?: { key: string; x: number; y: number; ox?: number; oy?: number; frame?: number };
+  ghost?: {
+    key: string; x: number; y: number; ox?: number; oy?: number; frame?: number;
+  };
   /** Cells the pointer brush is over. */
   brush?: Array<[number, number]>;
 }
@@ -77,6 +82,22 @@ export function fitCamera(world: World, vw: number, vh: number): Camera {
 
 const COLLISION_FILL = 'rgba(224, 72, 72, 0.32)';
 const SELECT = '#58C8FF';
+/** The selected prop's own footprint, outlined rather than filled. */
+const FOOTPRINT = 'rgba(224, 72, 72, 0.85)';
+/** Its anchor: the point the origin, the cell and the depth sort all refer to. */
+const ORIGIN = '#FFD166';
+
+/**
+ * Where a prop sorts, including its own render-order nudge.
+ *
+ * `depth` on an instance is in ROWS, added to the manifest's: +1 puts a crate
+ * in front of the thing on the row below it, -1 behind. Rows rather than an
+ * absolute number so that a nudge means the same thing wherever the prop is
+ * standing, and so that the file stays readable.
+ */
+function sortOf(p: { y: number; depth?: number }, e: PropEntry): number {
+  return p.y + e.asset.depth + (p.depth ?? 0);
+}
 
 export function draw(
   ctx: CanvasRenderingContext2D,
@@ -168,7 +189,7 @@ export function draw(
       const ag = a.e!.asset.ground ? 0 : 1;
       const bg = b.e!.asset.ground ? 0 : 1;
       if (ag !== bg) return ag - bg;
-      return (a.p.y + a.e!.asset.depth) - (b.p.y + b.e!.asset.depth);
+      return sortOf(a.p, a.e!) - sortOf(b.p, b.e!);
     });
 
   const people = (world.npcs ?? [])
@@ -178,7 +199,7 @@ export function draw(
   type Drawable = { sort: number; go: () => void };
   const queue: Drawable[] = [
     ...order.map(({ p, e }) => ({
-      sort: e!.asset.ground ? -1e6 : p.y + e!.asset.depth,
+      sort: e!.asset.ground ? -1e6 + (p.depth ?? 0) : sortOf(p, e!),
       go: () => drawProp(ctx, e!, p, T, 1),
     })),
     ...people.map(({ n, e }) => ({
@@ -193,9 +214,7 @@ export function draw(
   if (ov.collision) {
     ctx.fillStyle = COLLISION_FILL;
     for (const { p, e } of order) {
-      for (const [dx, dy] of e!.asset.collision) {
-        ctx.fillRect((p.x + dx) * T, (p.y + dy) * T, T, T);
-      }
+      for (const [cx, cy] of propCells(e!, p)) ctx.fillRect(cx * T, cy * T, T, T);
     }
     // Terrain that blocks, hatched the same colour but fainter.
     if (grid) {
@@ -236,7 +255,16 @@ export function draw(
 
   if (ov.ghost) {
     const pe = atlas.props.get(ov.ghost.key);
-    if (pe) drawProp(ctx, pe, ov.ghost, T, 0.55);
+    if (pe) {
+      drawProp(ctx, pe, ov.ghost, T, 0.55);
+      // The cells it would block, before you commit to it. Placing a thing and
+      // then discovering it walled off a doorway is the editor's oldest trap.
+      ctx.strokeStyle = FOOTPRINT;
+      ctx.lineWidth = 1.5 / cam.zoom;
+      for (const [cx, cy] of propCells(pe, ov.ghost)) {
+        ctx.strokeRect(cx * T + 1, cy * T + 1, T - 2, T - 2);
+      }
+    }
     else {
       const ae = atlas.actors.get(ov.ghost.key);
       if (ae) drawNpc(ctx, ae, ov.ghost, T, 0.55);
@@ -262,6 +290,33 @@ export function draw(
     // the cell it belongs to, which is not always under the picture
     ctx.strokeStyle = 'rgba(88,200,255,0.55)';
     ctx.strokeRect(thing.x * T, thing.y * T, T, T);
+
+    /*
+     * For the selected prop, always: the cells it blocks and the point it hangs
+     * off. The Collision checkbox shows every footprint at once, which is how
+     * you read a map; this shows one, which is how you place a thing. Showing
+     * them only on the selection is what keeps the picture legible.
+     */
+    if (sel.k === 'p') {
+      const e = atlas.props.get((thing as { key: string }).key);
+      if (e) {
+        ctx.strokeStyle = FOOTPRINT;
+        ctx.lineWidth = 1.5 / cam.zoom;
+        for (const [cx, cy] of propCells(e, thing)) {
+          ctx.strokeRect(cx * T + 1, cy * T + 1, T - 2, T - 2);
+        }
+        const [ax, ay] = propAnchor(thing, T);
+        const r = Math.max(3, T * 0.12);
+        ctx.strokeStyle = ORIGIN;
+        ctx.lineWidth = 2 / cam.zoom;
+        ctx.beginPath();
+        ctx.moveTo(ax - r, ay);
+        ctx.lineTo(ax + r, ay);
+        ctx.moveTo(ax, ay - r);
+        ctx.lineTo(ax, ay + r);
+        ctx.stroke();
+      }
+    }
   }
 
   /* ── the spawn ── */
@@ -302,7 +357,10 @@ function drawNpc(
 function drawProp(
   ctx: CanvasRenderingContext2D,
   e: PropEntry,
-  p: { x: number; y: number; ox?: number; oy?: number; frame?: number; flip?: boolean },
+  p: {
+    x: number; y: number; ox?: number; oy?: number;
+    frame?: number; flip?: boolean; scale?: number;
+  },
   T: number,
   alpha: number,
 ) {
@@ -333,7 +391,7 @@ export function pickAt(world: World, atlas: Atlas, wx: number, wy: number): Sel 
   const hits: Array<{ sort: number; sel: Sel; b: ReturnType<typeof propBox> }> = [];
   world.props.forEach((p, i) => {
     const e = atlas.props.get(p.key);
-    if (e) hits.push({ sort: p.y + e.asset.depth, sel: { k: 'p', i }, b: propBox(e, p, T) });
+    if (e) hits.push({ sort: sortOf(p, e), sel: { k: 'p', i }, b: propBox(e, p, T) });
   });
   (world.npcs ?? []).forEach((n, i) => {
     const e = atlas.actors.get(n.sprite);

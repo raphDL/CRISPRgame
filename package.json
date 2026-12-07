@@ -13,7 +13,8 @@
     "test:manifest": "node tests/manifest.mjs",
     "editor": "vite --open /editor.html",
     "build:editor": "SALTWATER_EDITOR=1 tsc && SALTWATER_EDITOR=1 vite build",
-    "test:world": "node tests/world.mjs"
+    "test:world": "node tests/world.mjs",
+    "test:project": "node tests/project.mjs"
   },
   "devDependencies": {
     "typescript": "~7.0.2",
