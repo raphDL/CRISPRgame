@@ -120,8 +120,9 @@ tools/            asset generators. Run with `npm run assets`.
   sheet.mjs         shared: de-fringe, find objects, cut them out
   terrain.mjs       shared: downscale, make a tile wrap, stencil fringes
   slice-pack.mjs    the harbour objects          } `npm run assets:slice`
-  slice-terrain.mjs quay-tiles + nine characters } re-cuts every supplied
-  slice-coast.mjs   coast-tiles                  } sheet from the masters
+  slice-terrain.mjs quay-tiles + three characters} re-cuts every supplied
+  slice-characters.mjs the other seven, who walk  } sheet from the masters
+  slice-coast.mjs   coast-tiles                  } in docs/references/
   slice-objects.mjs the interior and lab packs   } in docs/references/
   compare-terrain.mjs  the stencil boundaries beside the sheet's authored
                     border pieces, as one PNG. Changes nothing; §8 decision.
@@ -174,6 +175,7 @@ src/game/         the engine. Knows nothing about CFTR or the nineteenth century
   systems/buildings.ts  stamps a building's courses, with the right anchors
   systems/terrain.ts    materials → tiles, and the fringes between them
   systems/answers.ts    normalisation and hashed checking
+  systems/motion.ts     the walk: cadence, frame rates, turning, breathing
   systems/clock.ts      day and night
   systems/weather.ts    fronts of rain and sea fog, passing over minutes
   systems/audio.ts      synthesised ambience and melody; no audio files, no library
@@ -219,7 +221,7 @@ made once.
 
 | To add | Do this |
 |---|---|
-| **A character** | Nine supplied 64 px actor sheets are already in the manifest (`actor-folk-*`, `actor-quay`). To add a PERSON, append to `NPCS` in `src/content/npcs.ts`. To stand an existing one somewhere else, place them in the editor and pick them from the **who** list — that borrows their approved lines rather than writing new ones.  For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
+| **A character** | Ten supplied 64 px actor sheets are already in the manifest (`actor-folk-*`, `actor-quay`). To add a PERSON, append to `NPCS` in `src/content/npcs.ts`. To stand an existing one somewhere else, place them in the editor and pick them from the **who** list — that borrows their approved lines rather than writing new ones.  For a new look, add a costume to `tools/make-actors.mjs` and a portrait to `make-portraits.mjs`, then `npm run assets`. |
 | **A building** | A kit in `HOUSE_STYLES` (`tools/make-tiles.mjs`) + `npm run assets`, a row in `BUILDINGS` (`src/content/buildings.ts`), and a room under the same `id` in `interiors.ts`. The engine stamps the courses and derives the door; nothing in `src/game/` changes. |
 | **A tile** | Add a painter to `tools/make-tiles.mjs` and **append** it to `TILES` — never reorder, or every existing map scrambles. Run `npm run assets`. |
 | **A prop** (anything bigger than a tile) | A painter in `tools/make-harbour.mjs`, an entry in `PROPS` in `src/content/assets.ts` giving its size, origin, collision and depth, and one line in a scene's `PLACEMENTS`. Nothing in `src/game/` changes. |

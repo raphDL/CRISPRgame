@@ -146,7 +146,7 @@ The **People** section at the foot of the library holds the character sheets —
 the same ones the game animates, so somebody placed here walks and faces the way
 the game makes them walk and face. Pick one, click a cell, and there they are.
 
-Nine of them (`quay`, and `folk-` anything) are the supplied cast, 64 × 96, and
+Ten of them (`quay`, and `folk-` anything) are the supplied cast, 64 × 96, and
 they are what a 64 px map wants. The other seven are the generated village cast
 at 16 × 24 and will look like specks on one. The list is sorted biggest first
 for that reason, and the tooltip gives the pixel size.
@@ -154,10 +154,17 @@ for that reason, and the tooltip gives the pixel size.
 They are named for what they are **wearing**, not for a job: the artwork does
 not say who these people are. Who somebody IS is the **who** field below.
 
-![The nine supplied characters, standing and walking left](shots/cast.png)
+![The ten supplied characters, standing and walking left](shots/cast.png)
 
 Left to right: `folk-skipper`, `quay`, `folk-lad`, `folk-goodwife`, `folk-boy`,
-`folk-strawhat`, `folk-elder`, `folk-maid`, `folk-coat`.
+`folk-braids`, `folk-coat`, then `folk-strawhat`, `folk-elder`, `folk-maid`.
+
+The first seven come from the character sheet supplied on 7 December 2026 and
+have a **seven-column** layout: one standing pose and a real six-frame walk. The
+last three come from the older sheet and have six columns, which is three drawn
+poses ping-ponged — they are visibly stiffer when they move, and that is the
+artwork rather than the editor. Nothing here needs to know which is which: the
+engine reads the layout off each sheet's own width. See `STYLE_GUIDE.md` §18.
 
 A person occupies **one whole cell** and no fraction of one. There is no nudge
 for them: they walk the grid, and anyone standing on half a cell would step back

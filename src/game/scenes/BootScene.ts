@@ -15,6 +15,7 @@
 import Phaser from 'phaser';
 import { ACTOR_SHEETS } from '../../content/tile-index';
 import { ALL_ASSETS, isUsable, type PropAsset } from '../../content/assets';
+import { actorFrames, walkFrameRate } from '../systems/motion';
 
 export class BootScene extends Phaser.Scene {
   /** Props to cut out of a shared pack sheet once it has loaded. */
@@ -109,36 +110,48 @@ export class BootScene extends Phaser.Scene {
     }
 
     /*
-     * Every actor sheet has the same shape whatever its pixel size: 4 rows (down,
-     * left, right, up) x 6 columns. Columns 0-3 are the walk cycle — contact, pass,
-     * contact, pass, so the body goes through standing twice a step. Columns 4-5
-     * are the idle pair, the same pose breathing.
+     * The walk and idle animations, one pair per direction per sheet.
      *
-     * The 32 px harbour investigator is built to the same contract, which is why he
-     * needs no code of his own.
+     * Every actor sheet is four rows — down, left, right, up — whatever its
+     * pixel size. How many COLUMNS it has, and therefore which of them are the
+     * walk, is the sheet's own business: the supplied cast was redrawn with a
+     * seven-column layout (one standing pose and a six-frame cycle) while the
+     * generated 16 px village sheets and the three characters still cut from
+     * the first supplied sheet have six (four walk, two breathing). Both are
+     * read from `columns` through actorFrames(), so a sheet of either shape is
+     * a manifest entry and nothing else — AGENTS.md §6.
+     *
+     * The frame rate is DERIVED from how long a step takes, not chosen. See
+     * walkFrameRate() in src/game/systems/motion.ts.
      */
     const dirs = ['down', 'left', 'right', 'up'];
-    const sheets = [
-      ...ACTOR_SHEETS.map((n) => `actor-${n}`),
-      ...ALL_ASSETS.filter((a) => a.kind === 'sheet' && a.key.startsWith('actor-')
-        && isUsable(a)).map((a) => a.key),
-    ];
-    for (const sheet of new Set(sheets)) {
-      const C = 6;
+    const sheets = new Map<string, number>();
+    // The 16 px village sheets are described by the generated index rather than
+    // by the manifest — seven of them, all the same shape, so an entry each
+    // would be noise. Their contract is the six-column one.
+    for (const n of ACTOR_SHEETS) sheets.set(`actor-${n}`, 6);
+    for (const a of ALL_ASSETS) {
+      if (a.kind === 'sheet' && a.key.startsWith('actor-') && isUsable(a)) {
+        sheets.set(a.key, a.columns);
+      }
+    }
+
+    for (const [sheet, columns] of sheets) {
+      const { walk, idle } = actorFrames(columns);
       dirs.forEach((dir, row) => {
         this.anims.create({
           key: `${sheet}-walk-${dir}`,
-          frames: [0, 1, 2, 3].map((c) => ({ key: sheet, frame: row * C + c })),
-          frameRate: 8,
+          frames: walk.map((c) => ({ key: sheet, frame: row * columns + c })),
+          frameRate: walkFrameRate(walk.length),
           repeat: -1,
         });
         this.anims.create({
           key: `${sheet}-idle-${dir}`,
-          // Slow, and unsynchronised between characters only by where in the cycle
-          // each one happens to start. Good enough: nobody counts breaths.
-          frames: [4, 5].map((c) => ({ key: sheet, frame: row * C + c })),
+          frames: idle.map((c) => ({ key: sheet, frame: row * columns + c })),
+          // Two drawn poses breathe at two a second. One drawn pose does not
+          // animate at all and is given its breath by WorldScene instead.
           frameRate: 2,
-          repeat: -1,
+          repeat: idle.length > 1 ? -1 : 0,
         });
       });
     }

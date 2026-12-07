@@ -360,11 +360,11 @@ export const ASSETS: Asset[] = [
     key: 'actor-quay',
     file: 'assets/third-party/danish-harbour/quay-actor.png',
     frame: { width: 64, height: 96 },
-    columns: 6,
+    columns: 7,
     source: 'third-party',
     pack: 'danish-harbour',
-    note: 'The same 4-row, 6-column contract as the village sheets: down, left, '
-      + 'right, up; four walk frames then two idle.',
+    note: 'white coif, brown dress, cream apron. 4 rows down/left/right/up; '
+      + 'column 0 standing, 1-6 the walk cycle.',
   },
 
   /*
@@ -383,7 +383,7 @@ export const ASSETS: Asset[] = [
     key: 'actor-folk-skipper',
     file: 'assets/third-party/danish-harbour/actor-folk-skipper.png',
     frame: { width: 64, height: 96 },
-    columns: 6,
+    columns: 7,
     source: 'third-party',
     pack: 'danish-harbour',
     note: 'navy cap, white beard, pea jacket.',
@@ -393,31 +393,50 @@ export const ASSETS: Asset[] = [
     key: 'actor-folk-lad',
     file: 'assets/third-party/danish-harbour/actor-folk-lad.png',
     frame: { width: 64, height: 96 },
-    columns: 6,
+    columns: 7,
     source: 'third-party',
     pack: 'danish-harbour',
-    note: 'brown flat cap, shirt and waistcoat.',
+    note: 'brown flat cap, beard, waistcoat.',
   },
   {
     kind: 'sheet',
     key: 'actor-folk-goodwife',
     file: 'assets/third-party/danish-harbour/actor-folk-goodwife.png',
     frame: { width: 64, height: 96 },
-    columns: 6,
+    columns: 7,
     source: 'third-party',
     pack: 'danish-harbour',
-    note: 'blonde braid, red frock, cream apron.',
+    note: 'blonde hair, red shawl, cream apron.',
   },
   {
     kind: 'sheet',
     key: 'actor-folk-boy',
     file: 'assets/third-party/danish-harbour/actor-folk-boy.png',
     frame: { width: 64, height: 96 },
-    columns: 6,
+    columns: 7,
     source: 'third-party',
     pack: 'danish-harbour',
-    note: 'child, soft cap, loose shirt.',
+    note: 'child, grey flat cap, braces.',
   },
+  {
+    kind: 'sheet',
+    key: 'actor-folk-braids',
+    file: 'assets/third-party/danish-harbour/actor-folk-braids.png',
+    frame: { width: 64, height: 96 },
+    columns: 7,
+    source: 'third-party',
+    pack: 'danish-harbour',
+    note: 'blonde braids, blue dress, cream apron. Only on the second '
+      + 'character sheet; she is not the girl in the straw hat.',
+  },
+
+  /*
+   * The three still cut from the FIRST character sheet, at six columns: four
+   * walk frames made by ping-ponging three drawn poses, then two idle. The
+   * second sheet does not draw them, so they keep the stiffer walk until it
+   * does. `actorFrames` in src/game/systems/motion.ts reads the difference off
+   * `columns`, so the two kinds mix freely on one map.
+   */
   {
     kind: 'sheet',
     key: 'actor-folk-strawhat',
@@ -453,7 +472,7 @@ export const ASSETS: Asset[] = [
     key: 'actor-folk-coat',
     file: 'assets/third-party/danish-harbour/actor-folk-coat.png',
     frame: { width: 64, height: 96 },
-    columns: 6,
+    columns: 7,
     source: 'third-party',
     pack: 'danish-harbour',
     note: 'glasses, hair up, white laboratory coat.',

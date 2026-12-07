@@ -187,8 +187,8 @@ soft gradient, never an ellipse wider than the object.
 | tree, trunk, bush, garden, flowers | 4 | ~460 ms | one or two pixels of sway, `[0, +1, 0, −1]` |
 | smoke | 4 | ~150 ms | rising and thinning |
 | candle | 2 | ~150 ms | the flame only |
-| actor walk | 4 | 8 fps | contact, pass, contact, pass |
-| actor idle | 2 | 2 fps | a one-pixel breath |
+| actor walk | 4 or 6 | derived, see §18 | the stride |
+| actor idle | 1 or 2 | 2 fps, or §18's breath | a one-pixel breath |
 
 Rules:
 
@@ -802,3 +802,70 @@ decide it from.
 
 47. **When a decision is somebody else's, hand them the evidence rather than
     the argument.**
+
+---
+
+## 18. Walking like a person (7 December 2026)
+
+The characters walked like chess pieces, and the complaint was right. Four
+separate things were wrong, and only one of them was code anybody had written on
+purpose.
+
+**1. Three poses is not a walk.** The first supplied sheet draws each facing as
+one contact pose and two mid-strides, so the engine ping-ponged them —
+`0,1,2,1,1,1` — and half the cycle is the same pose standing still, with one
+contact pose doing duty for both feet. No amount of timing fixes that; it is a
+drawing problem. A second sheet was supplied, with **one standing pose and a
+true six-frame cycle per facing**, and six of the nine characters were recut from
+it to the same filenames. Three are still on the old sheet because the new one
+does not draw them.
+
+**2. The animation was not in step with the feet.** The walk played at a
+hard-coded 8 fps while a step took 170 ms. A four-frame cycle over two steps
+needs 11.8 fps; it was running at two-thirds of that, so the legs cycled slower
+than the body travelled and the character **skated**. The rate is now derived
+from the cadence and never chosen:
+
+```
+walkFrameRate(frames) = frames / (STRIDE_STEPS × WALK_MS / 1000)
+```
+
+A stride is two steps, because an artist's cycle draws a left foot and a right
+foot. Getting that factor wrong by two is what skating is, in one direction or
+the other.
+
+**3. Nobody turns and sets off in the same instant.** The first press in a new
+direction now turns on the spot and costs `TURN_MS` (90 ms); the step follows.
+Short enough that it is never felt as lag, long enough that the body stops
+behaving like a cursor. A turn must not cancel a click-to-move path — only an
+actual obstruction does — which is why `go()` returns *turned*, *moved* or
+*blocked* rather than a boolean.
+
+**4. Everybody walked at exactly the same speed, and stood perfectly still.**
+Each villager now carries a `pace` (±20 %, rolled once at spawn — a person has a
+gait) and a breathing `phase`, and the walk animation's `timeScale` follows the
+pace so a slower walker's legs slow down with the rest of them. The player's
+pace is exactly 1: the controls must not feel different from one visit to the
+next. A villager whose sheet draws only one standing pose gets a one-pixel
+breath from the engine instead, recomputed from their cell every frame so it can
+neither drift nor fight a walk tween.
+
+And the wander: one random step every few seconds is the motion of a chess
+piece — every move the same length, every move a new direction, always a pause.
+People walk in **runs** of two to four steps, then stand a few seconds, and one
+time in four they do not walk at all but turn to look at something.
+
+All of it lives in `src/game/systems/motion.ts`, because `BootScene` builds the
+animations and `WorldScene` moves the feet and the two have to agree. Sheets are
+**self-describing**: `actorFrames(columns)` reads the layout off the sheet's own
+width, so a new cast is a manifest entry rather than an engine change.
+
+48. **Stiff animation is usually a drawing, not a timing. Ask for the frames
+    before being clever with the ones you have.**
+
+49. **A walk cycle's frame rate is derived from the step cadence, never typed
+    in. If a number can be computed from another number, computing it is the
+    only way the two can stay in step.**
+
+50. **Uniformity reads as machinery. A crowd needs per-person variation —
+    pace, phase, the length of a run — or it moves like one object.**

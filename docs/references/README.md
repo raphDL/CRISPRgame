@@ -1,6 +1,6 @@
 # Visual references
 
-What each file is, what it settles, and — for the three sheets added on
+What each file is, what it settles, and — for the sheets added on
 7 December 2026 — what measurement says about using them as game assets.
 
 These are **references**. Nothing here is loaded by the game. Game artwork lives in
@@ -44,8 +44,42 @@ together). Those are fixable by tightening the merge distance.
 three water frames, shore-with-foam, cliff edges, autotile sets, rocks, plants,
 stone walls, and **nine characters** at four rows × three columns.
 
-Sliced by `tools/slice-terrain.mjs` into `quay-tiles.png` and nine 64 × 96 actor
-sheets. All nine are in the manifest and in the editor's People palette.
+Sliced by `tools/slice-terrain.mjs` into `quay-tiles.png` and — since the
+character sheet below arrived — **three** 64 × 96 actor sheets: the girl in the
+straw hat, the elder and the maid, the three people the newer sheet does not
+draw. The other six are cut from that sheet instead, to the same filenames, and
+`slice-terrain.mjs` skips them so the two tools cannot overwrite each other.
+
+**Three columns is not a walk.** Each facing here gives one contact pose and two
+mid-strides, which the engine had to ping-pong (0,1,2,1,1,1): the same pose does
+duty for both halves of the stride and half the cycle stands still. That is the
+stiffness the sheet below was supplied to fix.
+
+## `Danish Village Character Sprite Sheet.png`
+
+1536 × 1024, RGBA. Supplied on 7 December 2026, after the walk above proved too
+stiff to animate. **Seven characters at four rows × seven columns**: the rows are
+the engine's own order (down, left, right, up), checked by rendering them at 4×
+and looking at which way the nose points, and the columns are one standing pose
+followed by a true six-frame walk cycle.
+
+Six of the seven redraw a character from the sheet above and take that
+character's filename, so every placed villager and the quay's own player get the
+better walk with no content file changing. The seventh, `actor-folk-braids`, is
+new — she wears no straw hat, so she is **not** the same person as
+`actor-folk-strawhat`.
+
+Poses are 45–53 px wide and 68–82 tall, copied at 1:1 into the cast's existing
+64 × 96 cell: nothing is resampled and this cast stands exactly as tall as the
+three that still come from the older sheet. Across a row the bounding-box
+centres vary by one to two pixels, so centring each pose on its own box cannot
+introduce a sway the artist did not draw.
+
+Sliced by `tools/slice-characters.mjs`. **Two of its 196 frames are drawn
+wrong** and are repaired in the slicer by mirroring another frame of the same
+character — the quay woman is drawn in the boy's trousers facing right at pose 4,
+and her back view at pose 1 wears a front apron that flashes once per stride.
+Both repairs are printed every time the tool runs.
 
 ## `Cozy Old-World Interior Asset Sheet.png`
 

@@ -184,23 +184,31 @@ const BANDS = [
 ];
 
 /**
- * Left to right across the sheet. Named for what they are WEARING, not for a
- * job: the sheet does not say who these people are, and a name like "midwife"
- * baked into a filename is a casting decision the artwork did not make.
+ * The nine people on this sheet, left to right. Named for what they are
+ * WEARING, not for a job: the sheet does not say who these people are, and a
+ * name like "midwife" baked into a filename is a casting decision the artwork
+ * did not make.
  *
- * `quay` keeps its name and its filename because the quay already ships with
- * her as its player and three files point at `actor-quay`.
+ * SIX OF THEM ARE NO LONGER CUT FROM HERE. The second character sheet, added
+ * on 7 December 2026, draws the same six people with a real seven-pose walk
+ * instead of three poses, and tools/slice-characters.mjs cuts them to the same
+ * filenames. Cutting them here as well would overwrite the better artwork with
+ * the stiffer one, depending on which tool `npm run assets:slice` ran last —
+ * so they are marked `superseded` and skipped, and their column position is
+ * kept, because the detector finds all nine and indexes into them.
+ *
+ * The three that are still taken are the three the newer sheet does not draw.
  */
 const CAST = [
-  { file: 'actor-folk-skipper.png', what: 'navy cap, white beard, pea jacket' },
-  { file: 'quay-actor.png', what: 'white coif, brown dress, cream apron' },
-  { file: 'actor-folk-lad.png', what: 'brown flat cap, shirt and waistcoat' },
-  { file: 'actor-folk-goodwife.png', what: 'blonde braid, red frock, cream apron' },
-  { file: 'actor-folk-boy.png', what: 'child, soft cap, loose shirt' },
+  { file: 'actor-folk-skipper.png', superseded: true },
+  { file: 'quay-actor.png', superseded: true },
+  { file: 'actor-folk-lad.png', superseded: true },
+  { file: 'actor-folk-goodwife.png', superseded: true },
+  { file: 'actor-folk-boy.png', superseded: true },
   { file: 'actor-folk-strawhat.png', what: 'straw hat, blue dress, white apron' },
   { file: 'actor-folk-elder.png', what: 'bald, white beard, brown suit' },
   { file: 'actor-folk-maid.png', what: 'white coif, dark dress, white apron' },
-  { file: 'actor-folk-coat.png', what: 'glasses, hair up, white laboratory coat' },
+  { file: 'actor-folk-coat.png', superseded: true },
 ];
 
 /** sheet row index for each engine row: down, left, right, up */
@@ -242,10 +250,14 @@ const bandCols = BANDS.map((b) => {
   return runs;
 });
 
-console.log(`\ncharacters  ${CAST.length} x ${CELL_W}x${CELL_H}, `
+const taken = CAST.filter((c) => !c.superseded);
+console.log(`\ncharacters  ${taken.length} of ${CAST.length} x ${CELL_W}x${CELL_H}, `
   + '6 columns, 4 rows (down, left, right, up)');
+console.log('  the other six come from tools/slice-characters.mjs, '
+  + 'which draws them walking');
 
 CAST.forEach((who, person) => {
+  if (who.superseded) return;
   const actor = new Canvas(6 * CELL_W, 4 * CELL_H);
   FACING.forEach((sheetRow, engineRow) => {
     const band = BANDS[sheetRow];

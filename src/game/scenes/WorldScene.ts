@@ -32,8 +32,10 @@ import { Clock } from '../systems/clock';
 import { Weather } from '../systems/weather';
 import { bus } from '../systems/bus';
 import { audio } from '../systems/audio';
+import {
+  WALK_MS, TURN_MS, actorFrames, bob, type ActorFrames,
+} from '../systems/motion';
 
-const WALK_MS = 170;          // one tile
 const DIR = { down: 0, left: 1, right: 2, up: 3 } as const;
 type DirName = keyof typeof DIR;
 
@@ -84,6 +86,29 @@ interface Actor {
   npc?: Npc;
   /** Milliseconds until this NPC considers moving again. */
   wait?: number;
+  /**
+   * Milliseconds left of turning on the spot. While this is above zero the
+   * actor is facing a new way and has not set off yet — see `go`.
+   */
+  turn?: number;
+  /**
+   * This person's own walking speed, as a multiple of WALK_MS.
+   *
+   * Everybody walking at exactly the same pace is the thing that makes a crowd
+   * read as one mechanism. It is fixed per character, not re-rolled per step,
+   * because a person has a gait; the player's is exactly 1, since the controls
+   * must not feel different from one visit to the next.
+   */
+  pace: number;
+  /**
+   * Where this person is in their breathing, 0 to 1. Per character, so a group
+   * standing together does not rise and fall in unison.
+   */
+  phase: number;
+  /** How many more steps of the current wander run are wanted. */
+  run?: number;
+  /** Which columns of this person's sheet are walking and which are standing. */
+  frames?: ActorFrames;
 }
 
 export class WorldScene extends Phaser.Scene {
@@ -641,6 +666,7 @@ export class WorldScene extends Phaser.Scene {
         .setOrigin(0.5, 0.7);
       const actor: Actor = {
         sprite, tx: p.x, ty: p.y, dir: p.facing ?? 'down', moving: false, npc,
+        ...this.gait(),
       };
       this.playStand(actor);
       this.npcs.push(actor);
@@ -788,7 +814,12 @@ export class WorldScene extends Phaser.Scene {
       .sprite(tx * this.T + this.T / 2, ty * this.T + this.T / 2 - this.lift(), this.actorSheet, 0)
       .setDepth(10 + ty + 0.5)
       .setOrigin(0.5, 0.7);
-    this.player = { sprite, tx, ty, dir: 'down', moving: false };
+    // Pace exactly 1: the player's walk is the one the controls were tuned to,
+    // and a player who walks at a different speed than last time feels broken
+    // rather than human. The breath still gets its own phase.
+    this.player = {
+      sprite, tx, ty, dir: 'down', moving: false, pace: 1, phase: Math.random(),
+    };
     this.playStand(this.player);
   }
 
@@ -799,7 +830,9 @@ export class WorldScene extends Phaser.Scene {
         .sprite(npc.x * this.T + this.T / 2, npc.y * this.T + this.T / 2 - this.lift(), `actor-${npc.sprite}`, 0)
         .setDepth(10 + npc.y + 0.5)
         .setOrigin(0.5, 0.7);
-      const actor: Actor = { sprite, tx: npc.x, ty: npc.y, dir: 'down', moving: false, npc };
+      const actor: Actor = {
+        sprite, tx: npc.x, ty: npc.y, dir: 'down', moving: false, npc, ...this.gait(),
+      };
       this.playStand(actor);
       this.npcs.push(actor);
     }
@@ -812,25 +845,95 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /**
-   * Standing still is not a still frame. Columns 4 and 5 of each row are the same
-   * pose breathing — a one-pixel rise and fall, and on the investigator a pulse in
-   * the instrument at his hip. Two frames at two per second is all it takes for a
-   * village to stop looking like a diorama.
+   * Which columns of this actor's sheet walk and which stand.
+   *
+   * Read from the loaded texture's own frame count rather than from a table: a
+   * sheet is four rows whatever it is, so its width in columns is its frame
+   * count over four, and a sheet that gains poses needs no change here. Cached
+   * on the actor because this is asked every frame while they breathe.
+   */
+  private framesOf(a: Actor): ActorFrames {
+    if (!a.frames) {
+      const names = this.textures.get(this.sheetOf(a)).getFrameNames().length;
+      a.frames = actorFrames(Math.max(1, Math.round(names / 4)));
+    }
+    return a.frames;
+  }
+
+  /**
+   * Standing still is not a still frame.
+   *
+   * The older sheets draw the breath: two standing poses a pixel apart, played
+   * slowly, which is what the idle animation is. The newer cast draws one
+   * standing pose, so the breath is added by `breathe` below instead. Either
+   * way a village of people holding perfectly still reads as a diorama.
    */
   private playStand(a: Actor) {
+    // Back to real time: the idle's rate is a drawn breath, not a stride, so a
+    // slow walker should not also breathe slowly.
+    a.sprite.anims.timeScale = 1;
     a.sprite.play(`${this.sheetOf(a)}-idle-${a.dir}`, true);
   }
 
   private playWalk(a: Actor) {
     a.sprite.play(`${this.sheetOf(a)}-walk-${a.dir}`, true);
+    // The animation has one rate, derived from the stride; a slower walker's
+    // legs have to slow down with the rest of them or they skate.
+    a.sprite.anims.timeScale = 1 / a.pace;
+  }
+
+  /**
+   * The one-pixel rise and fall of standing still, for the sheets that do not
+   * draw it.
+   *
+   * `y` is recomputed from the cell every frame rather than nudged, so this
+   * cannot drift and cannot fight a walk tween: the moment somebody is moving,
+   * the tween owns `y` and this leaves them alone.
+   */
+  private breathe(time: number) {
+    for (const a of [this.player, ...this.npcs]) {
+      if (!a || a.moving || !this.framesOf(a).breathe) continue;
+      a.sprite.y = a.ty * this.T + this.T / 2 - this.lift() + bob(time, a.phase);
+    }
   }
 
   /* ───────────────────────── movement ───────────────────────── */
+
+  /**
+   * A villager's own gait: how fast they walk and where their breath is.
+   *
+   * The spread is deliberately narrow — give or take a fifth — because the
+   * point is that nobody is in lockstep, not that one villager sprints. Rolled
+   * once per person at spawn and never again.
+   */
+  private gait() {
+    return { pace: 0.85 + Math.random() * 0.4, phase: Math.random() };
+  }
 
   private canStand(x: number, y: number) {
     if (x < 0 || y < 0 || x >= this.map.width || y >= this.map.height) return false;
     if (!this.map.passable[y][x]) return false;
     return !this.npcs.some((n) => n.tx === x && n.ty === y);
+  }
+
+  /**
+   * Turn, then walk.
+   *
+   * Nobody changes direction and sets off in the same instant; a character who
+   * does reads as a cursor rather than a person. So the first press in a new
+   * direction turns the shoulders and costs TURN_MS, and the step follows. The
+   * three answers are told apart by the caller because they mean different
+   * things to a click-to-move path: a turn must not cancel it, a block must.
+   */
+  private go(a: Actor, dir: DirName, onDone?: () => void): 'turned' | 'moved' | 'blocked' {
+    if (a.moving || (a.turn ?? 0) > 0) return 'blocked';
+    if (a.dir !== dir) {
+      a.dir = dir;
+      a.turn = TURN_MS;
+      this.playStand(a);
+      return 'turned';
+    }
+    return this.step(a, dir, onDone) ? 'moved' : 'blocked';
   }
 
   private step(a: Actor, dir: DirName, onDone?: () => void) {
@@ -854,7 +957,7 @@ export class WorldScene extends Phaser.Scene {
       targets: a.sprite,
       x: nx * this.T + this.T / 2,
       y: ny * this.T + this.T / 2 - this.lift(),
-      duration: WALK_MS,
+      duration: WALK_MS * a.pace,
       onComplete: () => {
         a.moving = false;
         a.sprite.setDepth(10 + ny + 0.5);
@@ -1147,7 +1250,11 @@ export class WorldScene extends Phaser.Scene {
     this.tickAnimatedTiles(time);
     this.tickLighting();
     this.weather.update(delta, this.cameras.main);
+    for (const a of [this.player, ...this.npcs]) {
+      if (a && (a.turn ?? 0) > 0) a.turn = Math.max(0, (a.turn ?? 0) - delta);
+    }
     this.wanderNpcs(delta);
+    this.breathe(time);
     // Before the early return below: the prompt has to be able to go away while
     // a panel is open or while the player is walking, not only while they are
     // free to press E.
@@ -1164,7 +1271,7 @@ export class WorldScene extends Phaser.Scene {
 
     if (dir) {
       this.path = [];               // the keyboard cancels a click you changed your mind about
-      if (!this.step(this.player, dir)) this.playStand(this.player);
+      if (this.go(this.player, dir) === 'blocked') this.playStand(this.player);
       return;
     }
 
@@ -1173,8 +1280,11 @@ export class WorldScene extends Phaser.Scene {
       const d: DirName = next.x < this.player.tx ? 'left'
         : next.x > this.player.tx ? 'right'
           : next.y < this.player.ty ? 'up' : 'down';
-      if (this.step(this.player, d)) this.path.shift();
-      else this.path = [];          // something moved into the way
+      const went = this.go(this.player, d);
+      if (went === 'moved') this.path.shift();
+      // A turn is part of walking the path, not a failure of it: the step comes
+      // on the next frame but one. Only an actual obstruction cancels.
+      else if (went === 'blocked') this.path = [];
       return;
     }
 
@@ -1236,21 +1346,55 @@ export class WorldScene extends Phaser.Scene {
     bus.emit('clock', this.clock.toString());
   }
 
+  /**
+   * How a villager passes the time.
+   *
+   * One random step every few seconds is what this used to be, and it is the
+   * motion of a chess piece: every move the same length, every move a new
+   * direction, always a pause between. People walk in RUNS — two to four steps
+   * the same way, briskly, then a stand of a few seconds — and sometimes they
+   * do not walk at all but turn to look at something. That is the whole of the
+   * rule here, and it is why `run` exists on the actor.
+   *
+   * Nobody leaves their `roam` box, and a villager with roam 0 stays put: that
+   * contract is what lets a world place somebody beside a door and know they
+   * will still be there. See src/content/npcs.ts.
+   */
   private wanderNpcs(delta: number) {
+    const dirs: DirName[] = ['up', 'down', 'left', 'right'];
     for (const a of this.npcs) {
-      if (!a.npc || a.npc.roam === 0 || a.moving) continue;
+      if (!a.npc || a.npc.roam === 0 || a.moving || (a.turn ?? 0) > 0) continue;
       a.wait = (a.wait ?? 1200 + Math.random() * 3000) - delta;
       if (a.wait > 0) continue;
-      a.wait = 1200 + Math.random() * 3600;
+
       const home = a.npc;
-      const dirs: DirName[] = ['up', 'down', 'left', 'right'];
-      const d = dirs[Math.floor(Math.random() * 4)];
-      const dx = d === 'left' ? -1 : d === 'right' ? 1 : 0;
-      const dy = d === 'up' ? -1 : d === 'down' ? 1 : 0;
-      if (Math.abs(a.tx + dx - home.x) > home.roam || Math.abs(a.ty + dy - home.y) > home.roam) {
+      const within = (d: DirName) => {
+        const dx = d === 'left' ? -1 : d === 'right' ? 1 : 0;
+        const dy = d === 'up' ? -1 : d === 'down' ? 1 : 0;
+        return Math.abs(a.tx + dx - home.x) <= home.roam
+          && Math.abs(a.ty + dy - home.y) <= home.roam;
+      };
+
+      // Mid-run: carry straight on, with no pause, which is what makes it read
+      // as going somewhere rather than as a series of twitches.
+      if ((a.run ?? 0) > 0 && within(a.dir)) {
+        a.run = (a.run ?? 0) - 1;
+        if (this.step(a, a.dir, () => this.playStand(a))) continue;
+      }
+
+      a.run = 0;
+      a.wait = 1400 + Math.random() * 3600;
+      const open = dirs.filter(within);
+      if (!open.length) continue;
+      const d = open[Math.floor(Math.random() * open.length)];
+      // One time in four, just look: a glance costs nothing, keeps somebody in
+      // the spot the world put them, and is most of what people actually do.
+      if (Math.random() < 0.25) {
+        this.go(a, d);
         continue;
       }
-      this.step(a, d, () => this.playStand(a));
+      a.run = 1 + Math.floor(Math.random() * 3);   // this step, plus one to three more
+      this.go(a, d, () => this.playStand(a));
     }
   }
 }

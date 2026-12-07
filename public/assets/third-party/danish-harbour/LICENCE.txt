@@ -23,13 +23,17 @@ Source sheets
     docs/references/1890s Danish Harbor Pixel Asset Sheet.png            1536 x 1024
     docs/references/Danish Village Terrain and Character Sprite Sheet.png 1536 x 1024
     docs/references/Danish Coastal Village Terrain Tileset.png           1448 x 1086
+    docs/references/Danish Village Character Sprite Sheet.png            1536 x 1024
 
-All three from the same author and the same session, and all covered by this
-statement. They are kept in the repository as the masters, and every PNG beside
+All four from the same author, supplied on 7 December 2026, and all covered by
+this statement. The character sheet was supplied last, after the first walk
+cycles proved too stiff to animate; the author confirmed its provenance and
+approved it on the same terms as the other three. They are kept in the repository as the masters, and every PNG beside
 this licence is cut out of one of them:
 
     tools/slice-pack.mjs      the harbour objects
-    tools/slice-terrain.mjs   quay-tiles.png and the nine character sheets
+    tools/slice-terrain.mjs   quay-tiles.png and three of the character sheets
+    tools/slice-characters.mjs the other seven character sheets, which walk
     tools/slice-coast.mjs     coast-tiles.png
 
 Re-running those tools regenerates every PNG here from the masters, so these

@@ -73,6 +73,40 @@ try:
     b.js("__w.teleport(18,20); __w.face('up');", settle=0.6)
     b.shot("p4-walk.png")
 
+    # How a person moves. The stiff walk was mostly artwork, but two engine
+    # faults went with it: everybody set off in a new direction in the same
+    # frame they turned, and every villager walked at exactly the same speed.
+    turn = b.js("""
+      let spot = null;
+      for (let y = 1; y < __w.map.height - 1 && !spot; y += 1) {
+        for (let x = 2; x < __w.map.width; x += 1) {
+          const free = (cx, cy) => __w.map.passable[cy][cx]
+            && !__w.npcs.some((n) => n.tx === cx && n.ty === cy);
+          if (free(x, y) && free(x - 1, y)) { spot = [x, y]; break; }
+        }
+      }
+      __w.teleport(spot[0], spot[1]); __w.face('down');
+      const first = __w.go(__w.player, 'left');
+      return [first, __w.player.dir, __w.player.tx === spot[0],
+              __w.go(__w.player, 'left'), spot];
+    """)
+    check("the first press in a new direction turns on the spot",
+          turn[:3] == ["turned", "left", True], turn)
+    check("and a second press mid-turn does not jump the gun", turn[3] == "blocked", turn)
+    b.pump(0.4)
+    check("then the step follows",
+          b.js("return __w.go(__w.player, 'left');") == "moved")
+    b.pump(0.4)
+    check("and it is one cell, as it always was",
+          b.js("return __w.player.tx;") == turn[4][0] - 1,
+          [b.js("return __w.player.tx;"), turn[4]])
+
+    check("villagers do not all walk at the same pace",
+          b.js("return new Set(__w.npcs.map(n => n.pace)).size;") > 1,
+          b.js("return __w.npcs.map(n => Math.round(n.pace * 100));"))
+    check("but the player's pace is exactly one, so the controls never drift",
+          b.js("return __w.player.pace;") == 1)
+
     # depth: a tree's canopy and its trunk sort at the trunk's row, so the player
     # walks behind the tree from above and in front of it from below
     check("tall things sort by where they stand, not where they are drawn",
@@ -311,6 +345,29 @@ try:
     check("the villager placed in it is somebody who already has lines",
           b.js("""return [__w.npcs.length, __w.npcs[0].npc.name.length > 0,
                           __w.npcs[0].npc.lines.length > 0];""") == [1, True, True])
+
+    # The cast redrawn on 7 December 2026: one standing pose, then a real
+    # six-frame cycle. The engine reads that off the sheet's own width.
+    check("the supplied cast stands on one pose and walks on six",
+          b.js("return __w.framesOf(__w.npcs[0]);")
+          == {"walk": [1, 2, 3, 4, 5, 6], "idle": [0], "breathe": True},
+          b.js("return __w.framesOf(__w.npcs[0]);"))
+    cycle = b.js("""const a = __w.npcs[0];
+                    const anim = __w.anims.get(__w.sheetOf(a) + '-walk-down');
+                    return [anim.frames.length, anim.frameRate];""")
+    check("and its cycle lasts exactly one stride, so the feet do not skate",
+          abs(cycle[0] / cycle[1] - 0.34) < 0.001, cycle)
+
+    # A single drawn standing pose is a statue, and a village of statues reads
+    # as a diorama, so the engine breathes them: one pixel, up and down.
+    ys = []
+    for _ in range(9):
+        ys.append(b.js("return __w.npcs[0].sprite.y;"))
+        b.pump(0.25)
+    base = b.js("""const a = __w.npcs[0];
+                   return a.ty * __w.T + __w.T / 2 - Math.round(__w.T / 4);""")
+    check("a villager with one standing pose breathes anyway",
+          sorted(set(ys)) == [base, base + 1], [sorted(set(ys)), base])
 
     check("nothing in front of you, nothing to press",
           (b.js("__w.teleport(1, 12); __w.face('down');", settle=0.5), prompt())[1] == "")
