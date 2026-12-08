@@ -10,6 +10,7 @@
     "assets": "node tools/make-assets.mjs",
     "assets:check": "node tools/check-assets.mjs",
     "assets:slice": "node tools/slice-pack.mjs && node tools/slice-terrain.mjs && node tools/slice-characters.mjs && node tools/slice-coast.mjs && node tools/slice-objects.mjs && node tools/make-prop-manifest.mjs",
+    "test": "npm run test:world && npm run test:project && npm run test:manifest && npm run assets:check",
     "test:manifest": "node tests/manifest.mjs",
     "editor": "vite --open /editor.html",
     "build:editor": "SALTWATER_EDITOR=1 tsc && SALTWATER_EDITOR=1 vite build",

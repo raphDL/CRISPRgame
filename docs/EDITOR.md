@@ -147,8 +147,9 @@ the same ones the game animates, so somebody placed here walks and faces the way
 the game makes them walk and face. Pick one, click a cell, and there they are.
 
 Ten of them (`quay`, and `folk-` anything) are the supplied cast, 64 × 96, and
-they are what a 64 px map wants. The other seven are the generated village cast
-at 16 × 24 and will look like specks on one. The list is sorted biggest first
+they are what a 64 px map wants. The other eight are the generated village cast
+at 16 × 24, plus the rejected harbour prototype's at 32 × 48, and they will look
+like specks on one. The list is sorted biggest first
 for that reason, and the tooltip gives the pixel size.
 
 They are named for what they are **wearing**, not for a job: the artwork does

@@ -1,0 +1,75 @@
+# Build the student game and publish it to GitHub Pages.
+#
+# DORMANT UNTIL YOU TURN IT ON, in two deliberate steps:
+#
+#   1. Settings → Pages → Source: "GitHub Actions".
+#   2. Settings → Secrets and variables → Actions → Variables:
+#      add PUBLISH_TO_PAGES = true.
+#
+# Until step 2 the deploy job is skipped and a push only builds and tests, which
+# is worth having on its own. The guard is a variable rather than just the Pages
+# setting because deploy-pages FAILS, loudly and on every push, when Pages is
+# not enabled — and a repository with a permanently red tick teaches nobody
+# anything.
+#
+# It publishes `npm run build` — the student build, which emits index.html and
+# never the world editor. The editor is a local tool (AGENTS.md §6) and the test
+# suite asserts it is absent from dist/.
+#
+# `vite.config.ts` sets `base: './'`, so the site works from a repository
+# subdirectory. Never change that to an absolute path.
+
+name: Build, and publish to Pages
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; let a running one finish rather than cancelling it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # 22.6+ for native TypeScript type stripping: the tests and the asset
+          # tools import .ts directly rather than compiling it first.
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      # The suites that need no browser. tests/play.py and tests/editor.py drive
+      # headless Chrome and are run by hand; see docs/HANDOFF.md.
+      - run: npm test
+      - run: npm run build
+      - name: Check the editor did not reach the student build
+        run: |
+          test -f dist/index.html
+          if [ -f dist/editor.html ]; then
+            echo "dist/ contains the editor; it must not ship." >&2
+            exit 1
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: vars.PUBLISH_TO_PAGES == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

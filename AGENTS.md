@@ -4,6 +4,8 @@
 **Instructor and scientific director:** the repository owner. He owns the science; the
 agent owns the implementation.
 **Read this file before doing anything else in this repository.**
+Then read **[docs/HANDOFF.md](docs/HANDOFF.md)**: where the project stands, what
+was learnt building it, and which questions are the instructor's to answer.
 
 ---
 
@@ -276,4 +278,6 @@ A prompt that names a file and a rule from STYLE_GUIDE.md will land. A prompt th
 | V1 | The project name. `saltwater` is a working directory name chosen by the agent, not an approved title. | **Open** |
 | V2 | The folk saying in Mother Bruun's dialogue. Historically attested, but not in the course material, so it is a proposal. | **Open** |
 | V3 | Whether the regulatory layer (sponsor, dossier, determination) ever reaches the village, and in what form. | **Open** |
-| V4 | Whether `clinical-hold/` is retired or kept. It holds the only authored version of case 001's full text. | **Open** |
+| V4 | Whether `clinical-hold/` is retired or kept. It holds the only authored version of case 001's full text, and it is **not in this repository**. | **Open** |
+| A1 | Authored terrain boundaries. The coastal sheet's hand-drawn border strips and corner pieces are sliced but deliberately unused; the game composes boundaries from generated stencils. `node tools/compare-terrain.mjs` writes the comparison. | **Open** — STYLE_GUIDE §16 |
+| A2 | Three of the ten supplied characters (`folk-strawhat`, `folk-elder`, `folk-maid`) still walk on the three-pose sheet and are visibly stiffer than the seven redrawn on 7 December 2026. Matching them needs artwork. | **Open** — STYLE_GUIDE §18 |
