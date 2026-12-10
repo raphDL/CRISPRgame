@@ -78,7 +78,11 @@ export function closeAll() {
 
 /* ───────────────────────── dialogue ───────────────────────── */
 
+/** Who the dialogue box is showing, so E can ask them for the next line. */
+let speaking: Npc | null = null;
+
 function speak(npc: Npc) {
+  speaking = npc;
   const i = save.lineIndex[npc.id] ?? 0;
   const line = npc.lines[Math.min(i, npc.lines.length - 1)];
   save.lineIndex[npc.id] = Math.min(i + 1, npc.lines.length - 1);
@@ -95,7 +99,19 @@ function speak(npc: Npc) {
   const more = (save.lineIndex[npc.id] ?? 0) < npc.lines.length - 1
     || i < npc.lines.length - 1;
   $('#dlg-more').hidden = !more;
+  $('#dialogue').dataset.more = more ? '1' : '';
   show('dialogue');
+}
+
+/**
+ * E or Space while somebody is speaking: their next line, or, after the last
+ * one, the box closes. This is what "Press E again for more" has always
+ * promised; before, the world ignored E while a panel was open and the
+ * interface ignored it too, so the hint described a key that did nothing.
+ */
+function continueDialogue() {
+  if (speaking && $('#dialogue').dataset.more) speak(speaking);
+  else closeAll();
 }
 
 /* ───────────────────────── the portable laboratory ───────────────────────── */
@@ -432,6 +448,8 @@ export function initUi() {
    * The prompt is a hint that something is interactive; the content is behind
    * the key press, where the panel can show approved text and nothing else.
    */
+  // Tapping the prompt is pressing E. On a phone it is the only E there is.
+  $('#prompt').onclick = () => bus.emit('interact');
   bus.on('prompt', (verb) => {
     const el = $('#prompt');
     const text = typeof verb === 'string' ? verb : '';
@@ -474,8 +492,22 @@ export function initUi() {
   document.addEventListener('keydown', (e) => {
     const typing = ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName);
     if (e.key === 'Escape') { closeAll(); return; }
-    if (typing || openPanel) return;
+    if (typing) return;
     const k = e.key.toLowerCase();
+    if (openPanel) {
+      /*
+       * The world listens on window and this listens on document, so stopping
+       * the event here is what keeps the same key press from reaching the
+       * scene once the panel has closed, and opening the conversation again.
+       */
+      const swallow = () => { e.preventDefault(); e.stopPropagation(); };
+      if (openPanel === 'dialogue' && (k === 'e' || k === ' ')) { swallow(); continueDialogue(); return; }
+      // The key that opened a panel closes it.
+      if ((k === 'l' && openPanel === 'lab') || (k === 'n' && openPanel === 'notebook')) {
+        swallow(); closeAll(); return;
+      }
+      return;
+    }
     if (k === 'l') { e.preventDefault(); renderLab(); show('lab'); }
     if (k === 'n') { e.preventDefault(); renderNotebook(); show('notebook'); }
     if (k === 'm') { e.preventDefault(); audio.start(); audio.toggleMute(); paintSound(); }

@@ -93,9 +93,12 @@ html, body {
   color: var(--ink);
   font-size: .92rem;
   letter-spacing: .02em;
-  pointer-events: none;
+  /* Tappable: on a touch screen this is the E key. */
+  pointer-events: auto;
+  cursor: pointer;
   z-index: 4;
 }
+#prompt:hover { border-color: var(--parchment); }
 #prompt kbd { margin-right: .35rem; }
 #hud .sep { opacity: .45; }
 #hud-place { text-transform: uppercase; color: var(--ink); }
@@ -443,3 +446,28 @@ kbd {
 }
 .hud-btn.is-icon:hover { opacity: 1; }
 .hud-btn.is-icon.is-off { opacity: .4; text-decoration: line-through; }
+
+/*
+ * Narrow screens. The bar wraps rather than pushing the instruments off the
+ * right-hand edge, which on a phone used to leave the laboratory and the
+ * notebook unreachable.
+ */
+@media (max-width: 720px) {
+  #hud { flex-wrap: wrap; row-gap: 6px; padding: 6px 8px; }
+  #hud .spacer { flex-basis: 100%; height: 0; }
+  .hud-btn { padding: 6px 8px; }
+  .hud-btn kbd { display: none; }
+}
+
+/*
+ * The controls line says what THIS device does. A phone has no E key and no
+ * Tab; the keyboard version is wrong there, not merely unhelpful.
+ */
+.ctl-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .ctl-keys { display: none; }
+  .ctl-touch { display: inline; }
+  #prompt { bottom: 3.4rem; padding: .55rem 1.1rem; font-size: 1rem; white-space: nowrap; }
+  #prompt kbd { display: none; }
+  #prompt::before { content: 'Tap: '; opacity: .7; }
+}

@@ -26,7 +26,24 @@ import urllib.request
 
 import websocket
 
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+def _find_chrome():
+    """$CHROME if set, else the first Chrome or Chromium found in the usual places."""
+    if os.environ.get("CHROME"):
+        return os.environ["CHROME"]
+    import shutil
+    for c in (
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/opt/pw-browsers/chromium",
+        shutil.which("google-chrome") or "",
+        shutil.which("chromium") or "",
+        shutil.which("chromium-browser") or "",
+    ):
+        if c and os.path.exists(c):
+            return c
+    raise SystemExit("No Chrome found. Set CHROME=/path/to/chrome.")
+
+
+CHROME = _find_chrome()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.environ.get("SHOTS", os.path.join(tempfile.gettempdir(), "clinical-hold-shots"))
 
@@ -45,6 +62,8 @@ class Browser:
             [
                 CHROME,
                 "--headless=new",
+                # Needed when running as root, e.g. in a container or CI.
+                *(["--no-sandbox"] if hasattr(os, "geteuid") and os.geteuid() == 0 else []),
                 "--disable-gpu",
                 "--no-first-run",
                 "--no-default-browser-check",

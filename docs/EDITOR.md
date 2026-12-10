@@ -1,6 +1,7 @@
 # The world editor
 
-A local tool for building a game out of maps. Terrain, objects, people, the
+A tool for building a game out of maps, run locally or from the public site at
+`editor.html` (docs/HANDOFF.md §7). Terrain, objects, people, the
 spawn point, several maps in one project and the doors between them — and
 nothing that writes content. It is not part of the game that students are
 served.
@@ -588,10 +589,16 @@ ever resampled and the artwork stays sharp.
 
 ---
 
-## Why it cannot reach students
+## Why it is not part of the game
+
+Since 10 December 2026 the public site carries the editor at `editor.html`,
+built by `npm run build:editor`, by the instructor's decision. It is not linked
+from the game, it cannot write a line of dialogue or a note (below), and drafts
+stay in the browser that made them. What follows still holds for the student
+build, `npm run build`.
 
 `editor.html` sits at the project root, which means Vite's default build would
-have published it to GitHub Pages the first time anybody deployed. So
+have published it the first time anybody deployed. So
 `vite.config.ts` names its HTML inputs explicitly and `index.html` is the only
 one.
 

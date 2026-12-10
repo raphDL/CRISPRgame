@@ -1,20 +1,19 @@
-# Build the student game and publish it to GitHub Pages.
+# Build the game and the world editor, and publish both to GitHub Pages.
 #
-# DORMANT UNTIL YOU TURN IT ON, in two deliberate steps:
+# The site:   https://<owner>.github.io/<repo>/             the game
+#             https://<owner>.github.io/<repo>/editor.html  the world editor
 #
-#   1. Settings → Pages → Source: "GitHub Actions".
-#   2. Settings → Secrets and variables → Actions → Variables:
-#      add PUBLISH_TO_PAGES = true.
+# Publishing the editor beside the game was the instructor's decision on
+# 10 December 2026, so that it can be used without a local checkout. It is not
+# linked from the game. `npm run build` — the student build — still emits the
+# game alone, and that is still asserted below and by `npm run test:world`.
 #
-# Until step 2 the deploy job is skipped and a push only builds and tests, which
-# is worth having on its own. The guard is a variable rather than just the Pages
-# setting because deploy-pages FAILS, loudly and on every push, when Pages is
-# not enabled — and a repository with a permanently red tick teaches nobody
-# anything.
+# TO TURN IT ON: Settings -> Pages -> Source: "GitHub Actions". That is the
+# only step. Until it is taken, the deploy job fails on pushes to main; re-run
+# it once Pages is on.
 #
-# It publishes `npm run build` — the student build, which emits index.html and
-# never the world editor. The editor is a local tool (AGENTS.md §6) and the test
-# suite asserts it is absent from dist/.
+# TO TURN IT OFF without touching this file: Settings -> Secrets and variables
+# -> Actions -> Variables, add PUBLISH_TO_PAGES = false.
 #
 # `vite.config.ts` sets `base: './'`, so the site works from a repository
 # subdirectory. Never change that to an absolute path.
@@ -59,13 +58,20 @@ jobs:
             echo "dist/ contains the editor; it must not ship." >&2
             exit 1
           fi
+      # The published site: the same game, plus editor.html beside it.
+      - run: npm run build:editor
+      - name: Check the site has the game and the editor
+        run: |
+          test -f dist-editor/index.html
+          test -f dist-editor/editor.html
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: dist-editor
 
   deploy:
     needs: build
-    if: vars.PUBLISH_TO_PAGES == 'true'
+    # On by default for main; PUBLISH_TO_PAGES = false turns it off.
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH_TO_PAGES != 'false'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
