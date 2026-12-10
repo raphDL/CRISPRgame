@@ -14,7 +14,7 @@
 
 import { bus } from '../game/systems/bus';
 import { INVESTIGATION, type Finding } from '../content/investigation';
-import { isCorrect } from '../game/systems/answers';
+import { isCorrect, normalise, unseal, keyOf } from '../game/systems/answers';
 import { NPCS, type Npc } from '../content/npcs';
 import { noteById } from '../content/notes';
 import { PORTRAIT_INDEX } from '../content/portrait-index';
@@ -304,7 +304,13 @@ function findingRow(f: Finding) {
 
   const status = document.createElement('p');
   status.className = 'status';
-  status.textContent = solved ? f.onCorrect : '';
+  status.textContent = '';
+  // What it says once it is right is sealed under the answer (answers.ts), so
+  // it is opened from the answer the student recorded, and only then.
+  if (solved) {
+    void unseal(f.sealed, normalise(save.notes[f.id] ?? '', f.normalise))
+      .then((text) => { status.textContent = text ?? 'Recorded.'; });
+  }
 
   const check = async () => {
     const value = input.value;
@@ -417,10 +423,23 @@ function renderNotebook() {
   const done = INVESTIGATION.findings.every((f) => save.solved.includes(f.id));
   const end = document.createElement('div');
   end.className = 'conclusion';
-  end.hidden = !done;
+  end.hidden = true;
   if (done) {
-    end.innerHTML = `<h3>${INVESTIGATION.title}</h3>`
-      + INVESTIGATION.conclusion.map((p) => `<p>${p}</p>`).join('');
+    // Sealed under every answer together; it opens only from what the student
+    // actually recorded.
+    const key = keyOf(INVESTIGATION.findings.map((f) => normalise(save.notes[f.id] ?? '', f.normalise)));
+    void unseal(INVESTIGATION.conclusion, key).then((text) => {
+      if (!text) return;
+      const h = document.createElement('h3');
+      h.textContent = INVESTIGATION.title;
+      end.append(h);
+      for (const para of text.split('\n\n')) {
+        const p = document.createElement('p');
+        p.textContent = para;
+        end.append(p);
+      }
+      end.hidden = false;
+    });
   }
   host.append(end);
 }

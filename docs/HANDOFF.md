@@ -46,11 +46,11 @@ needed to play.
 ### Testing
 
 ```sh
-npm test                    # world 63, project 79, manifest 27, and the manifest
+npm test                    # world 63, project 83, manifest 27, and the manifest
                             # against the files on disk. No browser needed.
 
 npm run dev                 # in one terminal, then:
-python3 tests/play.py       # 138 assertions in headless Chrome
+python3 tests/play.py       # 141 assertions in headless Chrome
 python3 tests/editor.py     #  93 assertions, same browser
 ```
 

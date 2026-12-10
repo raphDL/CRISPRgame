@@ -101,8 +101,13 @@ panel ships.
 
 - Gated on **structured facts only** — a codon, an exon number, an accession. Never on
   free prose.
-- Tolerant of the forms a student actually types: `exon 1`, `1`, `exon 1 of 27`;
-  `ATG`, `atg`, `5'-ATG-3'`. See `src/game/systems/answers.ts`.
+- Tolerant of the forms a student actually types: `exon 4`, `4`, `exon 4 of 14`;
+  `GCA`, `gca`, `5'-GCA-3'`. See `src/game/systems/answers.ts`. (Examples here
+  and in code comments are never a case's real answers.)
+- Text that **states** an answer — what a finding says once solved, a case's
+  conclusion — is **sealed**: encrypted under the answer and opened in the
+  browser only once it is typed. Its plain form is the instructor's and stays
+  out of this repository. `tools/seal.mjs` writes the sealed strings.
 - Expected values stored **hashed**. A static site cannot hide its own logic — this is
   a speed bump, not security, and the exercise is formative rather than an exam.
 - A wrong answer is **rejected and not corrected**. No "close", no hints, no reveal.
@@ -234,7 +239,7 @@ made once.
 | **A thing to press E at** | Give the object an interaction in the editor. If it should show something new, that something is a new entry in `src/content/notes.ts` (approved text, copied from the case) or a new sample in the investigation — not a new field. |
 | **A third-party pack** | `public/assets/third-party/<id>/` with its licence file beside it, a `PACKS` entry, assets with `source: 'third-party'` and `pack: '<id>'`, then `npm run assets:check`. The instructor sets `approved`. See that folder's README. |
 | **A terrain material** | An entry in the scene's `MATERIALS` with a priority, plus `<name>Edge0..15` and `<name>Corner0..3` fringe tiles in the tileset. See STYLE_GUIDE §10. |
-| **An investigation** | A new file shaped like `src/content/investigation.ts`. Compute hashes with `node -e "console.log(require('crypto').createHash('sha256').update('ANSWER').digest('hex'))"`. |
+| **An investigation** | A new file shaped like `src/content/investigation.ts`. Compute hashes with `node -e "console.log(require('crypto').createHash('sha256').update('ANSWER').digest('hex'))"` (of the NORMALISED answer). Seal what each finding says once solved, and the conclusion, with `node tools/seal.mjs <plaintext.json>`; keep that file out of the repository. |
 | **An instrument** | A readout block in the investigation's `samples`, and a link in `tools`. It displays; it does not interpret. |
 | **A historical period** | A palette in `palette.ts` and a tileset variant. The engine does not know what century it is. |
 | **A decoration** | A painter in `make-tiles.mjs`, appended to `TILES`, then one line in `OBJECT_LEGEND` giving its character, whether it blocks, and its `anchor`. Nothing in `src/game/` changes. |
@@ -283,5 +288,6 @@ A prompt that names a file and a rule from STYLE_GUIDE.md will land. A prompt th
 | A1 | Authored terrain boundaries. The coastal sheet's hand-drawn border strips and corner pieces are sliced but deliberately unused; the game composes boundaries from generated stencils. `node tools/compare-terrain.mjs` writes the comparison. | **Open** — STYLE_GUIDE §16 |
 | D00 | The main art direction is the supplied third-party artwork (the quay and the demonstration packs). The generated 16 px village is placeholder. | **Decided** 10 December 2026, by the instructor. |
 | D0 | Publishing the world editor beside the game, at `editor.html` on the Pages site. | **Decided** 10 December 2026, by the instructor. `npm run build` still excludes it. |
-| D1–D6 | The questions raised by the gameplay audit: answers readable in the bundle, where the sample is taken, the church register, the world reacting to findings, an investigator sheet in the supplied style, and rebuilding Saltvik in the supplied kit. | **Open** — docs/AUDIT.md §4 |
+| D1 | Answers readable in the published bundle: the text that states them is now sealed. | **Done** 10 December 2026 — docs/AUDIT.md §3.1 A |
+| D2–D6 | The questions raised by the gameplay audit: where the sample is taken, the church register, the world reacting to findings, an investigator sheet in the supplied style, and rebuilding Saltvik in the supplied kit. | **Open** — docs/AUDIT.md §4 |
 | A2 | Three of the ten supplied characters (`folk-strawhat`, `folk-elder`, `folk-maid`) still walk on the three-pose sheet and are visibly stiffer than the seven redrawn on 7 December 2026. Matching them needs artwork. | **Open** — STYLE_GUIDE §18 |

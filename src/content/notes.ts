@@ -30,8 +30,9 @@
  * WHAT IS DELIBERATELY NOT HERE
  * -----------------------------
  *   · `conclusion` — it states the finding. An examinable barrel that reads out
- *     "ATG to ACG, in exon 1 of 27" is the answer key nailed to a wall.
- *   · `findings[].onCorrect` — written to be shown only AFTER a correct answer.
+ *     the finding is the answer key nailed to a wall. (It is sealed, too, so
+ *     there is no plain text to place.)
+ *   · `findings[].sealed` — written to be shown only AFTER a correct answer.
  *     Out of that order it is a hint, and the game never hints.
  *   · `findings[].prompt` and `expects` — questions belong in the notebook,
  *     where an answer can be checked. On a signpost they are decoration.

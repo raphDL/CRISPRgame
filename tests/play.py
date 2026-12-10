@@ -55,6 +55,27 @@ try:
           b.js("return document.querySelector('[data-finding=exon]').classList.contains('is-solved');"))
     check("free prose is recorded, not marked",
           b.js("return !!document.querySelector('#nb-free');"))
+    # What a solved finding says is sealed under its answer and opened only
+    # once it has been typed. Its plain text is not in this repository, so the
+    # test checks that SOMETHING opened rather than what it says.
+    check("a solved finding opens its sealed text",
+          len(b.js("return document.querySelector('[data-finding=exon] .status').textContent;") or "") > 20,
+          b.js("return document.querySelector('[data-finding=exon] .status').textContent;"))
+    check("the conclusion stays shut while a finding is open",
+          b.js("return document.querySelector('#nb-body .conclusion').hidden;"))
+    # The third answer is found the way a stubborn student would find it, by
+    # trying every codon, so that it is not written into this file either.
+    b.js("""return (async () => { const B='ACGT';
+            for (const a of B) for (const c of B) for (const g of B) {
+              const row=document.querySelector('[data-finding=codon-to]');
+              if (row.classList.contains('is-solved')) return;
+              const i=row.querySelector('input'); i.value=a+c+g;
+              row.querySelector('button').click();
+              await new Promise(r=>setTimeout(r,25));
+            } })();""", settle=1.0)
+    check("and once every finding is in, the conclusion opens",
+          not b.js("return document.querySelector('#nb-body .conclusion').hidden;")
+          and len(b.js("return document.querySelector('#nb-body .conclusion').innerText;") or "") > 80)
     b.shot("p3-notebook.png")
     b.js("document.querySelector('#notebook .panel-close').click();", settle=0.3)
 

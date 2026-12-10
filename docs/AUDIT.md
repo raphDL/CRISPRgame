@@ -45,8 +45,8 @@ enforced in code and tests. What the game lacks is **a reason to walk around**.
   to do in the village — feel unreliable.
 - **Phones could not play it**: two of the five HUD buttons were off-screen,
   and there was no way to press E.
-- **The answers are in the bundle in plain text.** See §3.1. The hashing is
-  undone by the success messages stored next to the hashes.
+- **The answers were in the bundle in plain text**, in the success messages
+  stored next to the hashes. Now sealed. See §3.1.
 
 ---
 
@@ -114,21 +114,34 @@ Played at 1366 × 768, 1920 × 1080 and on a phone: `?place=demo-lab`,
 
 ### 3.1 Before students see the public URL
 
-**A. The answers are readable in the published JavaScript.** **instructor**
+**A. The answers were readable in the published JavaScript.** **Done, 10
+December 2026, with the instructor's agreement.**
 
-The three expected answers are stored hashed, but each finding's `onCorrect`
-message sits beside its hash in plain text ("The reference reads ATG…",
-"ACG…", "Exon 1 of 27…"), and so does the conclusion ("ATG to ACG, in exon 1
-of 27"). Searching the bundle for `onCorrect` turns up all three answers.
-AGENTS.md §5 accepts that a static site is a speed bump, but at the moment
-there's no bump at all.
+The three expected answers were stored hashed, but each finding's success
+message sat beside its hash in plain text and spelled its answer out, and so
+did the conclusion. Searching the bundle turned up all three answers.
 
-*Proposal:* encrypt each `onCorrect`, and the conclusion, with a key derived
-from the normalised answer (AES-GCM via WebCrypto, key = SHA-256 of a salted
-answer). The right answer decrypts its own message; nothing readable sits in
-the bundle. No backend needed, the hashes stay, and the content format gains
-a ciphertext field produced by a small `tools/` script. It touches how
-assessment content is stored, so it's your call.
+They are now **sealed**: AES-GCM via WebCrypto, keyed on SHA-256 of a fixed
+label and the normalised answer (the conclusion on all three answers
+together). The right answer opens its own message; nothing readable sits in
+the bundle, and the hashes are unchanged. `tools/seal.mjs` produces the sealed
+strings from a plain-text file the instructor keeps outside the repository,
+checking each answer against its hash first; `--check` confirms the strings in
+`investigation.ts` still open. The examples in AGENTS.md and the code comments
+were changed to values that aren't the real answers.
+
+What it doesn't cover, so nobody overestimates it:
+
+- **The repository is public, and its history keeps every earlier version**,
+  including the plain messages in `investigation.ts` up to `1f7a4aa`. Anyone
+  who finds the repository can read them there. Rewriting history isn't worth
+  it; making the repository private is the real fix, but GitHub Pages from a
+  private repository needs a paid plan.
+- **The tests type the real answers**, because they have to prove those are
+  accepted (`tests/play.py`, `tests/browser.py`).
+- **It is a speed bump.** There are 64 codons; a student who writes a script
+  can try them all, exactly as the tests do. The aim is that the answer is
+  never in plain sight, not that it can't be found.
 
 **B. The editor is public at `editor.html`.** You asked for this. It can't
 write dialogue or scientific text (AGENTS.md §4) and it isn't linked from the
@@ -234,7 +247,7 @@ from the production build in a subdirectory, with no console errors. Notes:
 
 | # | question | see |
 |---|---|---|
-| **D1** | Encrypt the success messages and the conclusion so the answers aren't in the bundle? | §3.1 A |
+| ~~D1~~ | Encrypt the success messages and the conclusion so the answers aren't in the bundle? **Done**, 10 December 2026. | §3.1 A |
 | **D2** | Should the sample be taken in the village, and from whom: the smith's daughter or Grete's brother? | §3.2 1–2 |
 | **D3** | The church register: a readable note (your text), or a different line for Pastor Lind? | §3.2 3 |
 | **D4** | May the world react to a recorded finding, and with what lines? | §3.2 4 |
