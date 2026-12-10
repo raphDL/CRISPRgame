@@ -353,7 +353,19 @@ export class WorldScene extends Phaser.Scene {
        */
       const ideal = Math.max(1, Math.round(48 / this.T));
       const room = Math.min(width / (24 * this.T), height / (15 * this.T));
-      const base = Math.min(ideal, ladder.filter((z) => z <= room).pop() ?? ladder[0]);
+      let base = Math.min(ideal, ladder.filter((z) => z <= room).pop() ?? ladder[0]);
+      /*
+       * But never shrink the artwork to walk about in while a useful
+       * neighbourhood — twelve cells by eight — still fits closer. 24 x 15
+       * cells of 64 px art is 1536 x 960, larger than almost any real browser
+       * window, so the supplied art (the game's main design) was being walked
+       * through at half its size on every laptop. The camera follows the
+       * player, so the rest of the map is a few steps away, and Tab still
+       * shows all of it.
+       */
+      const near = ladder.filter((z) => z <= 1
+        && z <= Math.min(width / (12 * this.T), height / (8 * this.T))).pop();
+      if (near !== undefined && near > base) base = near;
       // A room is a tenth the area of the village and would sit in the middle of
       // the window like a postage stamp, so a small map may come closer.
       const fit = Math.floor(Math.min(width / mapW, (height - 120) / mapH));

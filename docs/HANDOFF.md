@@ -50,7 +50,7 @@ npm test                    # world 63, project 79, manifest 27, and the manifes
                             # against the files on disk. No browser needed.
 
 npm run dev                 # in one terminal, then:
-python3 tests/play.py       # 135 assertions in headless Chrome
+python3 tests/play.py       # 138 assertions in headless Chrome
 python3 tests/editor.py     #  93 assertions, same browser
 ```
 
@@ -112,8 +112,10 @@ have to reconstruct.
 - **One investigation, one case, its identification layer only.** The trial, the
   adverse event and the determination are not in it, by design.
 - **The village's own art is generated placeholder**, drawn in code. The quay and
-  the demonstration maps use the supplied artwork. Both styles ship; they are not
-  mixed in one map.
+  the demonstration maps use the supplied artwork, **which is the main design**
+  (instructor, 10 December 2026). Both styles ship for now; they are not mixed in
+  one map. Moving the case into the supplied-art world is the open work:
+  docs/AUDIT.md §3.0.
 - **Interiors are sparse** and nobody stands in them.
 - **Tested in headless Chrome only.** Firefox and Safari are unverified.
 - **The editor is published, but not part of the game.** Since 10 December 2026

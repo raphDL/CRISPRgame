@@ -1,13 +1,14 @@
 # Audit — gameplay, UI and UX
 
-*10 December 2026, at the commit after `e5cb03e`. Written before the stories are
+*10 December 2026, after `e5cb03e`; revised the same day once the instructor
+confirmed that the supplied art is the main design. Written before the stories are
 built, so that they are built on a game that plays well.*
 
 **Method.** The game and the editor were played in headless Chromium at
 1366 × 768, 1920 × 1080 and as an iPhone 13 (390 × 844, touch), from the dev
 server and from a production build served out of a subdirectory, the way
 GitHub Pages serves it. All four suites were run before and after the changes:
-Node 63 + 79 + 27 plus the asset check, browser 135 (was 129) and 93. Every
+Node 63 + 79 + 27 plus the asset check, browser 138 (was 129) and 93. Every
 finding below was seen in the browser; the few marked *(code)* were read from
 the source instead.
 
@@ -18,6 +19,14 @@ settle (AGENTS.md §8).
 ---
 
 ## 1. Summary
+
+**The main design is the supplied third-party art**: the quay and the three
+demonstration maps, built from `danish-harbour`, `old-world-interior` and
+`field-laboratory`. That's the instructor's direction (10 December 2026). The
+generated 16 px village is placeholder. The investigation still lives in the
+placeholder village, so most of what a student does today happens in the art
+that won't ship. §3.0 is about closing that gap; the rest of the audit applies
+to both worlds.
 
 The engine is in good shape: it runs clean, the asset pipeline is
 disciplined, the editor is genuinely usable, and the withholding rules are
@@ -55,11 +64,53 @@ choice. Each has a regression assertion in `tests/play.py` unless noted.
 | 5 | **Tab in the notebook flipped the camera behind it** instead of moving to the Record button, so the notebook couldn't be used from the keyboard. | With a panel open, Tab belongs to the browser. |
 | 6 | **On a phone, Laboratory and Notebook were off the right edge** and unreachable; there was no E key; the controls line described a keyboard. | The HUD wraps on narrow screens, the prompt can be tapped (it *is* E on touch), and a touch screen gets its own controls line. Checked as an iPhone 13; no assertion, as the suites don't emulate touch. |
 | 7 | **Nothing showed while 11 MB of art loaded**: about 9 s of empty page at 12 Mbit/s. | A loading bar. On first visit the case brief also covers most of the wait. |
-| 8 | **The browser suites only ran on macOS** (hard-coded Chrome path). | `$CHROME`, then the usual macOS and Linux locations; `--no-sandbox` when running as root. |
+| 8 | **The main design was walked through at half size.** The walk view insisted on 24 × 15 cells being visible. At 64 px that's 1536 × 960, larger than nearly every browser window, so on a 1366 × 768 laptop, and even on a full-HD screen once the browser's toolbars are subtracted, the supplied art was shown at 0.5. | The walk view keeps the art at 1:1 while a 12 × 8 cell neighbourhood fits, and the camera follows. A phone now gets 0.5 with the camera following, instead of 0.25 showing the whole map as a postage stamp. `WorldScene.zoomFor` |
+| 9 | **Grey bands hung off the right of the 64 px maps.** The rain and mist were clipped to the map using `camera.scrollX`, which only equals the view's left edge at zoom 1, and the 64 px maps were the only ones drawn below it. | Clipped with `camera.worldView` and drawn where the view is. `systems/weather.ts` |
+| 10 | **The browser suites only ran on macOS** (hard-coded Chrome path). | `$CHROME`, then the usual macOS and Linux locations; `--no-sandbox` when running as root. |
 
 ---
 
 ## 3. Recommendations, by priority
+
+### 3.0 The main design: making the supplied-art world the game
+
+Played at 1366 × 768, 1920 × 1080 and on a phone: `?place=demo-lab`,
+`demo-village`, `demo-cottage`, `quay`.
+
+1. **The player looks like a villager.** **instructor, artwork** In every 64 px
+   place the investigator is drawn with `quay-actor.png` ("white coif, brown
+   dress, cream apron"). In `demo-village` the player and Mother Bruun are two
+   nearly identical women in a cobbled square, and nothing says which one you
+   are. The premise is *an investigator with modern equipment in a village
+   that has none*, and the one figure who should look out of place doesn't.
+   This is the most important missing piece of art: **one investigator sheet**
+   in the pack's style, the same layout as `quay-actor.png` (64 × 96 frames,
+   seven columns, four rows down/left/right/up, column 0 standing), plus a
+   48 × 48 portrait if the investigator ever appears in a dialogue box. Under
+   STYLE_GUIDE §12 an agent may not draw it.
+2. **The game opens in the placeholder.** **instructor** `index.html` with no
+   `?place=` is the generated village, and that's where the case, the six
+   villagers and the six buildings are. The supplied-art world has three small
+   maps (14 × 10, 20 × 14, 12 × 9), one person and five interactive objects;
+   the quay has none at all. The work is to rebuild Saltvik in the supplied
+   kit with the editor: the harbour, the six households, the church, Ingeborg's
+   fields. Put the existing villagers in it (the editor borrows their approved
+   lines), place the sample, the register and the instrument, then make it the
+   default place. That's content and map work, no engine change (AGENTS.md
+   §6). It's the natural first milestone of the story work.
+3. **Nothing shows what can be used.** **(code)** Among 225 props, the five that
+   do something look the same as the rest; you find them by standing in front
+   of them. In the 16 px village that was tolerable because there were few
+   objects. In a dense 64 px scene it isn't. A small marker (a soft outline,
+   or a glint when the player is within two cells) is engine work in
+   `WorldScene` that every map would get for free.
+4. **The cobble shows its grid.** The quay's cobble repeats per cell with a
+   visible seam in the demonstration square. That's decision A1 (authored
+   borders versus generated stencils, STYLE_GUIDE §16), and it shows most
+   where the main design is most seen.
+5. **Text written for the old village.** The controls line says "for the whole
+   village" inside the laboratory and the cottage, and the case brief opens on
+   every map. Both should come from the place being shown.
 
 ### 3.1 Before students see the public URL
 
@@ -187,3 +238,5 @@ from the production build in a subdirectory, with no console errors. Notes:
 | **D2** | Should the sample be taken in the village, and from whom: the smith's daughter or Grete's brother? | §3.2 1–2 |
 | **D3** | The church register: a readable note (your text), or a different line for Pastor Lind? | §3.2 3 |
 | **D4** | May the world react to a recorded finding, and with what lines? | §3.2 4 |
+| **D5** | An investigator sheet in the supplied style: can it be commissioned or drawn? It's the one piece of art the main design can't do without. | §3.0 1 |
+| **D6** | Rebuild Saltvik and the case in the supplied kit and make it the default place, as the first story milestone? | §3.0 2 |

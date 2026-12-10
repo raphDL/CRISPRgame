@@ -281,6 +281,7 @@ A prompt that names a file and a rule from STYLE_GUIDE.md will land. A prompt th
 | V3 | Whether the regulatory layer (sponsor, dossier, determination) ever reaches the village, and in what form. | **Open** |
 | V4 | Whether `clinical-hold/` is retired or kept. It holds the only authored version of case 001's full text, and it is **not in this repository**. | **Open** |
 | A1 | Authored terrain boundaries. The coastal sheet's hand-drawn border strips and corner pieces are sliced but deliberately unused; the game composes boundaries from generated stencils. `node tools/compare-terrain.mjs` writes the comparison. | **Open** — STYLE_GUIDE §16 |
+| D00 | The main art direction is the supplied third-party artwork (the quay and the demonstration packs). The generated 16 px village is placeholder. | **Decided** 10 December 2026, by the instructor. |
 | D0 | Publishing the world editor beside the game, at `editor.html` on the Pages site. | **Decided** 10 December 2026, by the instructor. `npm run build` still excludes it. |
-| D1–D4 | The four questions raised by the gameplay audit: answers readable in the bundle, where the sample is taken, the church register, the world reacting to findings. | **Open** — docs/AUDIT.md §4 |
+| D1–D6 | The questions raised by the gameplay audit: answers readable in the bundle, where the sample is taken, the church register, the world reacting to findings, an investigator sheet in the supplied style, and rebuilding Saltvik in the supplied kit. | **Open** — docs/AUDIT.md §4 |
 | A2 | Three of the ten supplied characters (`folk-strawhat`, `folk-elder`, `folk-maid`) still walk on the three-pose sheet and are visibly stiffer than the seven redrawn on 7 December 2026. Matching them needs artwork. | **Open** — STYLE_GUIDE §18 |

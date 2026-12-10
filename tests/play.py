@@ -521,7 +521,23 @@ try:
           b.js("""const c=__w.cameras.main;
                  return [__w.map.width*__w.T*c.zoom, c.width,
                          __w.map.height*__w.T*c.zoom, c.height];"""))
+    # Weather stops at the edge of the map at every zoom. Below 1:1 its clip was
+    # computed from scrollX, and the mist hung past the map as grey bands.
+    def weather_inside():
+        return b.js("""const c=__w.cameras.main, v=c.worldView, z=c.zoom;
+                       const r=__w.weather.worldRect(c, c.width, c.height);
+                       const L=Math.max(0,-v.x)*z, T=Math.max(0,-v.y)*z;
+                       const R=(Math.min(__w.map.width*__w.T, v.right)-v.x)*z;
+                       const B=(Math.min(__w.map.height*__w.T, v.bottom)-v.y)*z;
+                       return Math.abs(r.x-L)<1 && Math.abs(r.y-T)<1
+                           && Math.abs(r.x+r.w-R)<1 && Math.abs(r.y+r.h-B)<1;""")
+    check("the weather stops at the edge of the quay in overview", weather_inside())
     b.js("__w.setView('explore');", settle=0.6)
+    # The main design is the supplied 64 px art. It used to be walked through at
+    # half size on any window smaller than 1536 x 960 — nearly every laptop.
+    check("the supplied art is walked through at its own size",
+          b.js("return __w.cameras.main.zoom;") == 1, b.js("return __w.cameras.main.zoom;"))
+    check("and the weather stops at the edge of the quay there too", weather_inside())
     check("the dock is walkable along its whole run",
           b.js("""let n=0; for (let x=4;x<=11;x++) if (__w.map.passable[9][x]) n++;
                  return n;""")==8)
