@@ -55,6 +55,27 @@ try:
           b.js("return document.querySelector('[data-finding=exon]').classList.contains('is-solved');"))
     check("free prose is recorded, not marked",
           b.js("return !!document.querySelector('#nb-free');"))
+    # What a solved finding says is sealed under its answer and opened only
+    # once it has been typed. Its plain text is not in this repository, so the
+    # test checks that SOMETHING opened rather than what it says.
+    check("a solved finding opens its sealed text",
+          len(b.js("return document.querySelector('[data-finding=exon] .status').textContent;") or "") > 20,
+          b.js("return document.querySelector('[data-finding=exon] .status').textContent;"))
+    check("the conclusion stays shut while a finding is open",
+          b.js("return document.querySelector('#nb-body .conclusion').hidden;"))
+    # The third answer is found the way a stubborn student would find it, by
+    # trying every codon, so that it is not written into this file either.
+    b.js("""return (async () => { const B='ACGT';
+            for (const a of B) for (const c of B) for (const g of B) {
+              const row=document.querySelector('[data-finding=codon-to]');
+              if (row.classList.contains('is-solved')) return;
+              const i=row.querySelector('input'); i.value=a+c+g;
+              row.querySelector('button').click();
+              await new Promise(r=>setTimeout(r,25));
+            } })();""", settle=1.0)
+    check("and once every finding is in, the conclusion opens",
+          not b.js("return document.querySelector('#nb-body .conclusion').hidden;")
+          and len(b.js("return document.querySelector('#nb-body .conclusion').innerText;") or "") > 80)
     b.shot("p3-notebook.png")
     b.js("document.querySelector('#notebook .panel-close').click();", settle=0.3)
 
@@ -165,6 +186,61 @@ try:
     check("coming out puts you back at the door you went in by",
           b.js("return [__w.player.tx, __w.player.ty];")==[tavern[0], tavern[1]+1],
           b.js("return [__w.player.tx, __w.player.ty];"))
+
+    # Talking. The dialogue box said "Press E again for more" while E did
+    # nothing at all with a panel open; clicking somebody walked you over and
+    # stopped; and a villager could wander onto the player's own tile.
+    def key(k, code, vk):
+        b.send("Input.dispatchKeyEvent", type="keyDown", key=k, code=code, windowsVirtualKeyCode=vk)
+        b.send("Input.dispatchKeyEvent", type="keyUp", key=k, code=code, windowsVirtualKeyCode=vk)
+        b.pump(0.4)
+    b.js("""const m=__w.npcs.find(n=>n.npc&&n.npc.id==='midwife'); m.wait=1e9;
+            __w.teleport(m.tx, m.ty-1); __w.face('down');""", settle=0.4)
+    key("e", "KeyE", 69)
+    first = b.js("return document.querySelector('#dlg-text').textContent;")
+    key("e", "KeyE", 69)
+    second = b.js("return document.querySelector('#dlg-text').textContent;")
+    check("E with somebody speaking gives their next line",
+          first != second and b.js("return !document.querySelector('#dialogue').hidden;"), [first, second])
+    for _ in range(12):
+        if b.js("return document.querySelector('#dlg-more').hidden;"): break
+        key("e", "KeyE", 69)
+    key("e", "KeyE", 69)
+    b.pump(0.4)
+    check("and after the last line E closes the box, and does not reopen it",
+          b.js("return document.querySelector('#dialogue').hidden;"))
+    key("l", "KeyL", 76)
+    opened = b.js("return !document.querySelector('#lab').hidden;")
+    key("l", "KeyL", 76)
+    check("the key that opens the laboratory closes it",
+          opened and b.js("return document.querySelector('#lab').hidden;"))
+    b.js("""const c=__w.npcs.find(n=>n.npc&&n.npc.id==='child'); c.wait=1e9;
+            __w.teleport(c.tx, c.ty-3);""", settle=1.2)
+    at = b.js("""const n=__w.npcs.find(n=>n.npc&&n.npc.id==='child'), cam=__w.cameras.main, T=__w.T;
+                 return [(n.tx*T+T/2-cam.worldView.x)*cam.zoom, (n.ty*T+T/2-cam.worldView.y)*cam.zoom];""")
+    for t in ("mousePressed", "mouseReleased"):
+        b.send("Input.dispatchMouseEvent", type=t, x=at[0], y=at[1], button="left", clickCount=1)
+    b.pump(3.0)
+    check("clicking somebody walks over AND starts the conversation",
+          b.js("return !document.querySelector('#dialogue').hidden;")
+          and b.js("return document.querySelector('#dlg-name').textContent;") == "Grete",
+          b.js("return [__w.player.tx,__w.player.ty,document.querySelector('#dlg-name').textContent];"))
+    b.js("document.querySelector('#dialogue .panel-close').click();", settle=0.3)
+    b.js("for (const n of __w.npcs) n.wait = 0;", settle=0.1)
+    b.pump(4.0)
+    check("nobody ever stands on the player's tile",
+          not b.js("return __w.npcs.some(n=>n.tx===__w.player.tx&&n.ty===__w.player.ty);"))
+
+    # Tab inside a panel moves between its fields, as it does on any page; it
+    # used to be taken by the overview toggle and the camera moved behind it.
+    b.js("document.querySelector('#btn-notebook').click();", settle=0.5)
+    b.js("document.querySelector('#fi-codon-from').focus();", settle=0.1)
+    view = b.js("return __w.view;")
+    key("Tab", "Tab", 9)
+    check("Tab in the notebook moves the focus, not the camera",
+          b.js("return document.activeElement.id;") != "fi-codon-from" and b.js("return __w.view;") == view,
+          [b.js("return document.activeElement.id;"), view, b.js("return __w.view;")])
+    b.js("document.querySelector('#notebook .panel-close').click();", settle=0.3)
 
     # the two camera distances
     explore = b.js("return __w.cameras.main.zoom;")
@@ -466,7 +542,23 @@ try:
           b.js("""const c=__w.cameras.main;
                  return [__w.map.width*__w.T*c.zoom, c.width,
                          __w.map.height*__w.T*c.zoom, c.height];"""))
+    # Weather stops at the edge of the map at every zoom. Below 1:1 its clip was
+    # computed from scrollX, and the mist hung past the map as grey bands.
+    def weather_inside():
+        return b.js("""const c=__w.cameras.main, v=c.worldView, z=c.zoom;
+                       const r=__w.weather.worldRect(c, c.width, c.height);
+                       const L=Math.max(0,-v.x)*z, T=Math.max(0,-v.y)*z;
+                       const R=(Math.min(__w.map.width*__w.T, v.right)-v.x)*z;
+                       const B=(Math.min(__w.map.height*__w.T, v.bottom)-v.y)*z;
+                       return Math.abs(r.x-L)<1 && Math.abs(r.y-T)<1
+                           && Math.abs(r.x+r.w-R)<1 && Math.abs(r.y+r.h-B)<1;""")
+    check("the weather stops at the edge of the quay in overview", weather_inside())
     b.js("__w.setView('explore');", settle=0.6)
+    # The main design is the supplied 64 px art. It used to be walked through at
+    # half size on any window smaller than 1536 x 960 — nearly every laptop.
+    check("the supplied art is walked through at its own size",
+          b.js("return __w.cameras.main.zoom;") == 1, b.js("return __w.cameras.main.zoom;"))
+    check("and the weather stops at the edge of the quay there too", weather_inside())
     check("the dock is walkable along its whole run",
           b.js("""let n=0; for (let x=4;x<=11;x++) if (__w.map.passable[9][x]) n++;
                  return n;""")==8)

@@ -14,7 +14,7 @@
 
 import { bus } from '../game/systems/bus';
 import { INVESTIGATION, type Finding } from '../content/investigation';
-import { isCorrect } from '../game/systems/answers';
+import { isCorrect, normalise, unseal, keyOf } from '../game/systems/answers';
 import { NPCS, type Npc } from '../content/npcs';
 import { noteById } from '../content/notes';
 import { PORTRAIT_INDEX } from '../content/portrait-index';
@@ -78,7 +78,11 @@ export function closeAll() {
 
 /* ───────────────────────── dialogue ───────────────────────── */
 
+/** Who the dialogue box is showing, so E can ask them for the next line. */
+let speaking: Npc | null = null;
+
 function speak(npc: Npc) {
+  speaking = npc;
   const i = save.lineIndex[npc.id] ?? 0;
   const line = npc.lines[Math.min(i, npc.lines.length - 1)];
   save.lineIndex[npc.id] = Math.min(i + 1, npc.lines.length - 1);
@@ -95,7 +99,19 @@ function speak(npc: Npc) {
   const more = (save.lineIndex[npc.id] ?? 0) < npc.lines.length - 1
     || i < npc.lines.length - 1;
   $('#dlg-more').hidden = !more;
+  $('#dialogue').dataset.more = more ? '1' : '';
   show('dialogue');
+}
+
+/**
+ * E or Space while somebody is speaking: their next line, or, after the last
+ * one, the box closes. This is what "Press E again for more" has always
+ * promised; before, the world ignored E while a panel was open and the
+ * interface ignored it too, so the hint described a key that did nothing.
+ */
+function continueDialogue() {
+  if (speaking && $('#dialogue').dataset.more) speak(speaking);
+  else closeAll();
 }
 
 /* ───────────────────────── the portable laboratory ───────────────────────── */
@@ -288,7 +304,13 @@ function findingRow(f: Finding) {
 
   const status = document.createElement('p');
   status.className = 'status';
-  status.textContent = solved ? f.onCorrect : '';
+  status.textContent = '';
+  // What it says once it is right is sealed under the answer (answers.ts), so
+  // it is opened from the answer the student recorded, and only then.
+  if (solved) {
+    void unseal(f.sealed, normalise(save.notes[f.id] ?? '', f.normalise))
+      .then((text) => { status.textContent = text ?? 'Recorded.'; });
+  }
 
   const check = async () => {
     const value = input.value;
@@ -401,10 +423,23 @@ function renderNotebook() {
   const done = INVESTIGATION.findings.every((f) => save.solved.includes(f.id));
   const end = document.createElement('div');
   end.className = 'conclusion';
-  end.hidden = !done;
+  end.hidden = true;
   if (done) {
-    end.innerHTML = `<h3>${INVESTIGATION.title}</h3>`
-      + INVESTIGATION.conclusion.map((p) => `<p>${p}</p>`).join('');
+    // Sealed under every answer together; it opens only from what the student
+    // actually recorded.
+    const key = keyOf(INVESTIGATION.findings.map((f) => normalise(save.notes[f.id] ?? '', f.normalise)));
+    void unseal(INVESTIGATION.conclusion, key).then((text) => {
+      if (!text) return;
+      const h = document.createElement('h3');
+      h.textContent = INVESTIGATION.title;
+      end.append(h);
+      for (const para of text.split('\n\n')) {
+        const p = document.createElement('p');
+        p.textContent = para;
+        end.append(p);
+      }
+      end.hidden = false;
+    });
   }
   host.append(end);
 }
@@ -432,6 +467,8 @@ export function initUi() {
    * The prompt is a hint that something is interactive; the content is behind
    * the key press, where the panel can show approved text and nothing else.
    */
+  // Tapping the prompt is pressing E. On a phone it is the only E there is.
+  $('#prompt').onclick = () => bus.emit('interact');
   bus.on('prompt', (verb) => {
     const el = $('#prompt');
     const text = typeof verb === 'string' ? verb : '';
@@ -474,8 +511,22 @@ export function initUi() {
   document.addEventListener('keydown', (e) => {
     const typing = ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName);
     if (e.key === 'Escape') { closeAll(); return; }
-    if (typing || openPanel) return;
+    if (typing) return;
     const k = e.key.toLowerCase();
+    if (openPanel) {
+      /*
+       * The world listens on window and this listens on document, so stopping
+       * the event here is what keeps the same key press from reaching the
+       * scene once the panel has closed, and opening the conversation again.
+       */
+      const swallow = () => { e.preventDefault(); e.stopPropagation(); };
+      if (openPanel === 'dialogue' && (k === 'e' || k === ' ')) { swallow(); continueDialogue(); return; }
+      // The key that opened a panel closes it.
+      if ((k === 'l' && openPanel === 'lab') || (k === 'n' && openPanel === 'notebook')) {
+        swallow(); closeAll(); return;
+      }
+      return;
+    }
     if (k === 'l') { e.preventDefault(); renderLab(); show('lab'); }
     if (k === 'n') { e.preventDefault(); renderNotebook(); show('notebook'); }
     if (k === 'm') { e.preventDefault(); audio.start(); audio.toggleMute(); paintSound(); }

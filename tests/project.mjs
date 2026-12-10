@@ -33,6 +33,7 @@ import {
 } from '../src/content/project.ts';
 import { NOTES, noteById } from '../src/content/notes.ts';
 import { INVESTIGATION } from '../src/content/investigation.ts';
+import { seal, unseal } from '../src/game/systems/answers.ts';
 import { QUAY_PLACE } from '../src/content/places.ts';
 import { footprintOf, prop as propAsset } from '../src/content/assets.ts';
 
@@ -333,9 +334,27 @@ check('every note is text that already exists in the investigation, verbatim',
   })());
 check('the case’s CONCLUSION is not placeable, because an examinable barrel '
   + 'that reads out the finding is the answer key nailed to a wall',
-  !NOTES.some((n) => INVESTIGATION.conclusion.includes(n.text)));
+  !NOTES.some((n) => n.text === INVESTIGATION.conclusion));
 check('no finding’s reward text is placeable, because out of order it is a hint',
-  !NOTES.some((n) => INVESTIGATION.findings.some((f) => f.onCorrect === n.text)));
+  !NOTES.some((n) => INVESTIGATION.findings.some((f) => f.sealed === n.text)));
+/*
+ * The text that states an answer is SEALED, not written out. Its plain form is
+ * the instructor's, kept outside the repository, so these checks cannot name
+ * it; they check its shape instead: no plain field, and ciphertext that a
+ * wrong answer does not open.
+ */
+check('no finding carries its reward text in plain form',
+  INVESTIGATION.findings.every((f) => !('onCorrect' in f)
+    && typeof f.sealed === 'string' && /^[A-Za-z0-9+/]+=*$/.test(f.sealed) && f.sealed.length > 40));
+check('nor does the conclusion',
+  typeof INVESTIGATION.conclusion === 'string' && /^[A-Za-z0-9+/]+=*$/.test(INVESTIGATION.conclusion));
+check('a wrong answer does not open a sealed finding',
+  (await Promise.all(INVESTIGATION.findings.map((f) => unseal(f.sealed, 'GGG')))).every((t) => t === null));
+check('and sealing round-trips under the right key and only that key',
+  await (async () => {
+    const sealed = await seal('a test sentence', 'XYZ');
+    return (await unseal(sealed, 'XYZ')) === 'a test sentence' && (await unseal(sealed, 'XYY')) === null;
+  })());
 check('no finding’s question is placeable either',
   !NOTES.some((n) => INVESTIGATION.findings.some((f) => f.prompt === n.text)));
 

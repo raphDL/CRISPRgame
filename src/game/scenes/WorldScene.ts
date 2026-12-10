@@ -136,6 +136,12 @@ export class WorldScene extends Phaser.Scene {
   private npcs: Actor[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private path: Array<{ x: number; y: number }> = [];
+  /**
+   * Who a click asked to speak to. The walk there is the path above; when it
+   * ends beside them, the conversation starts. Anything else the player does
+   * in the meantime — a key, another click, a panel — forgets it.
+   */
+  private talkTo: Actor | null = null;
   /** Where we came in, so leaving a building puts us back at its door. */
   private returnTo: { x: number; y: number } | null = null;
   /** The last verb sent to the HUD, so it is only sent when it changes. */
@@ -203,7 +209,10 @@ export class WorldScene extends Phaser.Scene {
 
     // While a panel is open the world does not take input: a player reading a
     // dialogue box must not also be walking.
-    bus.on('ui:open', () => { this.blocked = true; this.path = []; });
+    bus.on('ui:open', () => { this.blocked = true; this.path = []; this.talkTo = null; });
+    // The interface's own way of pressing E: the prompt can be tapped, which is
+    // the only way to act on something from a touch screen.
+    bus.on('interact', () => this.interact());
     bus.on('ui:close', () => { this.blocked = false; });
 
     // For the test harness. The world is one canvas, so where the player is standing,
@@ -215,6 +224,10 @@ export class WorldScene extends Phaser.Scene {
     this.setView('explore');
     this.scale.on('resize', () => this.setView(this.view));
     this.input.keyboard!.on('keydown-TAB', (e: KeyboardEvent) => {
+      // With a panel open, Tab is the browser's: it moves between the fields
+      // and buttons of the notebook. It used to be swallowed here and to flip
+      // the camera behind the panel instead.
+      if (this.blocked) return;
       e.preventDefault();
       this.toggleView();
     });
@@ -340,7 +353,19 @@ export class WorldScene extends Phaser.Scene {
        */
       const ideal = Math.max(1, Math.round(48 / this.T));
       const room = Math.min(width / (24 * this.T), height / (15 * this.T));
-      const base = Math.min(ideal, ladder.filter((z) => z <= room).pop() ?? ladder[0]);
+      let base = Math.min(ideal, ladder.filter((z) => z <= room).pop() ?? ladder[0]);
+      /*
+       * But never shrink the artwork to walk about in while a useful
+       * neighbourhood — twelve cells by eight — still fits closer. 24 x 15
+       * cells of 64 px art is 1536 x 960, larger than almost any real browser
+       * window, so the supplied art (the game's main design) was being walked
+       * through at half its size on every laptop. The camera follows the
+       * player, so the rest of the map is a few steps away, and Tab still
+       * shows all of it.
+       */
+      const near = ladder.filter((z) => z <= 1
+        && z <= Math.min(width / (12 * this.T), height / (8 * this.T))).pop();
+      if (near !== undefined && near > base) base = near;
       // A room is a tenth the area of the village and would sit in the middle of
       // the window like a postage stamp, so a small map may come closer.
       const fit = Math.floor(Math.min(width / mapW, (height - 120) / mapH));
@@ -1014,8 +1039,10 @@ export class WorldScene extends Phaser.Scene {
     if (npc) {
       const near = this.adjacentTo(tx, ty);
       if (near) this.path = this.findPath({ x: this.player.tx, y: this.player.ty }, near);
+      this.talkTo = npc;
       return;
     }
+    this.talkTo = null;
     this.path = this.findPath({ x: this.player.tx, y: this.player.ty }, { x: tx, y: ty });
   }
 
@@ -1271,6 +1298,7 @@ export class WorldScene extends Phaser.Scene {
 
     if (dir) {
       this.path = [];               // the keyboard cancels a click you changed your mind about
+      this.talkTo = null;
       if (this.go(this.player, dir) === 'blocked') this.playStand(this.player);
       return;
     }
@@ -1286,6 +1314,20 @@ export class WorldScene extends Phaser.Scene {
       // on the next frame but one. Only an actual obstruction cancels.
       else if (went === 'blocked') this.path = [];
       return;
+    }
+
+    // Arrived from a click on somebody. They may have wandered off while the
+    // player walked over; then the click was only a walk.
+    if (this.talkTo) {
+      const who = this.talkTo;
+      this.talkTo = null;
+      const dx = who.tx - this.player.tx;
+      const dy = who.ty - this.player.ty;
+      if (Math.abs(dx) + Math.abs(dy) === 1) {
+        this.face(dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down');
+        this.interact();
+        return;
+      }
     }
 
     this.playStand(this.player);
@@ -1361,6 +1403,9 @@ export class WorldScene extends Phaser.Scene {
    * will still be there. See src/content/npcs.ts.
    */
   private wanderNpcs(delta: number) {
+    // Nobody wanders off while a panel is open — above all not the person the
+    // player is in the middle of talking to.
+    if (this.blocked) return;
     const dirs: DirName[] = ['up', 'down', 'left', 'right'];
     for (const a of this.npcs) {
       if (!a.npc || a.npc.roam === 0 || a.moving || (a.turn ?? 0) > 0) continue;
@@ -1371,6 +1416,9 @@ export class WorldScene extends Phaser.Scene {
       const within = (d: DirName) => {
         const dx = d === 'left' ? -1 : d === 'right' ? 1 : 0;
         const dy = d === 'up' ? -1 : d === 'down' ? 1 : 0;
+        // canStand knows about walls and other villagers but not the player,
+        // who used to be walked into and stood on.
+        if (a.tx + dx === this.player.tx && a.ty + dy === this.player.ty) return false;
         return Math.abs(a.tx + dx - home.x) <= home.roam
           && Math.abs(a.ty + dy - home.y) <= home.roam;
       };

@@ -23,8 +23,27 @@ export class BootScene extends Phaser.Scene {
 
   constructor() { super('boot'); }
 
+  /**
+   * A thin bar while the art arrives. Every place's art is loaded up front —
+   * about eleven megabytes — and over a school connection that used to be
+   * several seconds of an empty dark page with no sign that anything was
+   * happening. Drawn in the canvas because it is gone before any text matters.
+   */
+  private loadingBar() {
+    const { width, height } = this.scale.gameSize;
+    const w = Math.min(320, width * 0.6);
+    const x = (width - w) / 2;
+    const y = height / 2;
+    const frame = this.add.rectangle(x - 2, y - 2, w + 4, 10, 0x000000, 0)
+      .setOrigin(0).setStrokeStyle(1, 0x6b5a44);
+    const fill = this.add.rectangle(x, y, 0, 6, 0xcfc3a6).setOrigin(0);
+    this.load.on('progress', (v: number) => { fill.width = Math.round(w * v); });
+    this.load.once('complete', () => { frame.destroy(); fill.destroy(); });
+  }
+
   preload() {
     this.load.setBaseURL(import.meta.env.BASE_URL ?? './');
+    this.loadingBar();
 
     /*
      * Props that are cut out of a shared sheet, so the sheet is fetched once and

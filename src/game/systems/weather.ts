@@ -38,8 +38,13 @@ export class Weather {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
-    this.mist = scene.add.graphics().setDepth(38).setScrollFactor(0);
-    this.gfx = scene.add.graphics().setDepth(39).setScrollFactor(0);
+    // Drawn in world space, following the camera's view each frame. They were
+    // screen-fixed and scaled by 1/zoom, and the clip to the map was computed
+    // from scrollX — which is where the view starts only at zoom 1. Below 1:1,
+    // which is how the 64 px places are shown, the mist spilled past the edge
+    // of the map as grey bands over the empty border.
+    this.mist = scene.add.graphics().setDepth(38);
+    this.gfx = scene.add.graphics().setDepth(39);
     this.reseed();
   }
 
@@ -79,21 +84,23 @@ export class Weather {
   }
 
   /**
-   * The rectangle, in the camera's own scaled space, that the world actually
-   * occupies. In overview the village is smaller than the window, and rain and mist
+   * The rectangle, in screen pixels from the top-left of the camera, that the
+   * world actually occupies. In overview the village is smaller than the window, and rain and mist
    * drawn across the whole viewport fall through the black border around it — which
    * reads as banding across the screen rather than as weather over a village.
    */
   private worldRect(camera: Phaser.Cameras.Scene2D.Camera, w: number, h: number) {
     const m = this.world;
     if (!m) return { x: 0, y: 0, w, h };
-    const x = Math.max(0, -camera.scrollX);
-    const y = Math.max(0, -camera.scrollY);
+    const v = camera.worldView;
+    const z = camera.zoom;
+    const x = Math.max(0, -v.x);
+    const y = Math.max(0, -v.y);
     return {
-      x,
-      y,
-      w: Math.min(w, m.w - camera.scrollX) - x,
-      h: Math.min(h, m.h - camera.scrollY) - y,
+      x: x * z,
+      y: y * z,
+      w: Math.min(w, (Math.min(v.width, m.w - v.x) - x) * z),
+      h: Math.min(h, (Math.min(v.height, m.h - v.y) - y) * z),
     };
   }
 
@@ -111,8 +118,12 @@ export class Weather {
     this.rain += Math.max(-dts / 30, Math.min(dts / 30, this.rainTarget - this.rain));
     this.fog += Math.max(-dts / 40, Math.min(dts / 40, this.fogTarget - this.fog));
 
-    const w = camera.width / camera.zoom;
-    const h = camera.height / camera.zoom;
+    // Everything below is in screen pixels. The two layers sit at the top-left
+    // of the view and are scaled by 1/zoom, so a unit drawn is a pixel seen.
+    const w = camera.width;
+    const h = camera.height;
+    const v = camera.worldView;
+    for (const g of [this.gfx, this.mist]) g.setPosition(v.x, v.y).setScale(1 / camera.zoom);
     const dt = delta / 1000;
 
     // Every drop keeps falling whatever the weather; how many of them are DRAWN is
@@ -121,7 +132,6 @@ export class Weather {
     const rect = this.worldRect(camera, w, h);
     const falling = Math.round(this.drops.length * this.rain);
     this.gfx.clear();
-    this.gfx.setScale(1 / camera.zoom);
     this.gfx.lineStyle(1, 0xa8c0c4, 0.1 + this.rain * 0.3);
     this.gfx.beginPath();
     this.drops.forEach((d, i) => {
@@ -139,7 +149,6 @@ export class Weather {
     // Two slow bands of mist, so the far edge of the village softens without anything
     // being blurred.
     this.mist.clear();
-    this.mist.setScale(1 / camera.zoom);
     for (let i = 0; i < 4; i += 1) {
       const y = ((this.t * (6 + i * 3) + i * 70) % (rect.h + 160)) - 80 + rect.y;
       const top = Math.max(rect.y, Math.round(y));

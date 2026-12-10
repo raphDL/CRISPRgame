@@ -22,7 +22,7 @@ a usable history of the reasoning, not just of the diffs.
 | **The quay** | the same engine at 64 px, built entirely from the instructor's supplied artwork | playable |
 | **The harbour** | a 32 px prototype | **art direction rejected** (STYLE_GUIDE §10) and kept on purpose, as the comparison |
 | **The demonstration** | three connected maps — a modern laboratory, a historical village, a furnished cottage — with a portal, a door, an instrument and a villager | playable, `?place=demo-village` |
-| **The world editor** | paint terrain, place 225 supplied props and any of the cast (ten supplied at 64 px, seven generated at 16 px), give an object one of nine interactions, connect maps, play-test | working, **local only**, excluded from the student build |
+| **The world editor** | paint terrain, place 225 supplied props and any of the cast (ten supplied at 64 px, seven generated at 16 px), give an object one of nine interactions, connect maps, play-test | working; published beside the game at `editor.html` since 10 December 2026, still excluded from `npm run build` |
 | **The investigation** | case 001's *identification* layer: three structured findings against hashed answers, plus unscored free prose | one case |
 
 ### Running it
@@ -46,11 +46,11 @@ needed to play.
 ### Testing
 
 ```sh
-npm test                    # world 63, project 79, manifest 27, and the manifest
+npm test                    # world 63, project 83, manifest 27, and the manifest
                             # against the files on disk. No browser needed.
 
 npm run dev                 # in one terminal, then:
-python3 tests/play.py       # 129 assertions in headless Chrome
+python3 tests/play.py       # 141 assertions in headless Chrome
 python3 tests/editor.py     #  93 assertions, same browser
 ```
 
@@ -112,13 +112,21 @@ have to reconstruct.
 - **One investigation, one case, its identification layer only.** The trial, the
   adverse event and the determination are not in it, by design.
 - **The village's own art is generated placeholder**, drawn in code. The quay and
-  the demonstration maps use the supplied artwork. Both styles ship; they are not
-  mixed in one map.
+  the demonstration maps use the supplied artwork, **which is the main design**
+  (instructor, 10 December 2026). Both styles ship for now; they are not mixed in
+  one map. Moving the case into the supplied-art world is the open work:
+  docs/AUDIT.md §3.0.
 - **Interiors are sparse** and nobody stands in them.
 - **Tested in headless Chrome only.** Firefox and Safari are unverified.
-- **The editor is local.** `npm run build` emits `index.html` and the suites assert
-  that the editor is absent from it. It is a tool for the instructor, not a feature
+- **The editor is published, but not part of the game.** Since 10 December 2026
+  the Pages site carries it at `editor.html` (the instructor's decision), built
+  by `npm run build:editor`. `npm run build` still emits `index.html` alone, and
+  the suites assert that the editor is absent from it. It is a tool for the instructor, not a feature
   of the game.
+
+**[docs/AUDIT.md](AUDIT.md)** (10 December 2026) is a play-through audit of
+gameplay, UI and UX: what was fixed, what is recommended, and four decisions
+it needs from the instructor. Read it before planning the stories.
 
 A reasonable next milestone, if one is wanted: put the demonstration's three maps
 to actual use — the investigation currently lives in the generated village, and
@@ -168,24 +176,27 @@ has not read enough.
 
 ---
 
-## 7. Appendix: putting this on GitHub
+## 7. Appendix: GitHub, and the public site
 
-The repository root is `saltwater/`. Its siblings on the author's machine — the
-course material, the older `clinical-hold/` project and a scratch `prompt.txt` —
-are **not** in it and should stay out.
+The repository is `raphDL/CRISPRgame`, default branch `main`. Its siblings on
+the author's machine — the course material, the older `clinical-hold/` project
+and a scratch `prompt.txt` — are **not** in it and should stay out.
 
-```sh
-gh repo create saltwater --public --source . --remote origin   # or create it in the web UI
-git push -u origin master                                      # rename to main first if you prefer
-```
+`.github/workflows/pages.yml` builds and tests on every push to `main` and
+publishes the site:
 
-Then, if and only if you want the game published:
+| | |
+|---|---|
+| the game | `https://raphdl.github.io/CRISPRgame/` |
+| the world editor | `https://raphdl.github.io/CRISPRgame/editor.html` |
+| any place directly | `…/CRISPRgame/?place=quay`, `?place=demo-village`, … |
 
-1. Settings → Pages → Source: **GitHub Actions**.
-2. Settings → Variables → Actions: add **`PUBLISH_TO_PAGES` = `true`**.
+It needs one setting, once: **Settings → Pages → Source: GitHub Actions.**
+Until then the deploy job fails; re-run it afterwards. To stop publishing
+without editing the workflow, add the Actions variable
+**`PUBLISH_TO_PAGES` = `false`**.
 
-`.github/workflows/pages.yml` builds and tests on every push either way; the
-deploy step stays dormant until both of those are done. The build emits
-`index.html` and never the editor, and the workflow fails if it ever does.
+The site is `npm run build:editor`. The student build, `npm run build`, still
+emits the game alone, and the workflow fails if it ever emits the editor.
 
 Before the first push, consider `git config user.email` — see §5.
