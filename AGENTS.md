@@ -289,5 +289,6 @@ A prompt that names a file and a rule from STYLE_GUIDE.md will land. A prompt th
 | D00 | The main art direction is the supplied third-party artwork (the quay and the demonstration packs). The generated 16 px village is placeholder. | **Decided** 10 December 2026, by the instructor. |
 | D0 | Publishing the world editor beside the game, at `editor.html` on the Pages site. | **Decided** 10 December 2026, by the instructor. `npm run build` still excludes it. |
 | D1 | Answers readable in the published bundle: the text that states them is now sealed. | **Done** 10 December 2026 — docs/AUDIT.md §3.1 A |
+| D1b | The repository is public, so its history and tests show the answers to anyone who looks there. | **Accepted** 10 December 2026, by the instructor. The repository stays public. |
 | D2–D6 | The questions raised by the gameplay audit: where the sample is taken, the church register, the world reacting to findings, an investigator sheet in the supplied style, and rebuilding Saltvik in the supplied kit. | **Open** — docs/AUDIT.md §4 |
 | A2 | Three of the ten supplied characters (`folk-strawhat`, `folk-elder`, `folk-maid`) still walk on the three-pose sheet and are visibly stiffer than the seven redrawn on 7 December 2026. Matching them needs artwork. | **Open** — STYLE_GUIDE §18 |

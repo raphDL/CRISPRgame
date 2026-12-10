@@ -134,9 +134,9 @@ What it doesn't cover, so nobody overestimates it:
 
 - **The repository is public, and its history keeps every earlier version**,
   including the plain messages in `investigation.ts` up to `1f7a4aa`. Anyone
-  who finds the repository can read them there. Rewriting history isn't worth
-  it; making the repository private is the real fix, but GitHub Pages from a
-  private repository needs a paid plan.
+  who finds the repository can read them there. **The instructor accepts
+  this (10 December 2026): the repository stays public.** Nobody should
+  rewrite history or make it private on this account.
 - **The tests type the real answers**, because they have to prove those are
   accepted (`tests/play.py`, `tests/browser.py`).
 - **It is a speed bump.** There are 64 codons; a student who writes a script
