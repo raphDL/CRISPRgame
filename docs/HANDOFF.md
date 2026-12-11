@@ -22,7 +22,7 @@ a usable history of the reasoning, not just of the diffs.
 | **The quay** | the same engine at 64 px, built entirely from the instructor's supplied artwork | playable |
 | **The harbour** | a 32 px prototype | **art direction rejected** (STYLE_GUIDE §10) and kept on purpose, as the comparison |
 | **The demonstration** | three connected maps — a modern laboratory, a historical village, a furnished cottage — with a portal, a door, an instrument and a villager | playable, `?place=demo-village` |
-| **The world editor** | paint terrain, place 225 supplied props and any of the cast (ten supplied at 64 px, seven generated at 16 px), give an object one of nine interactions, connect maps, play-test | working; published beside the game at `editor.html` since 10 December 2026, still excluded from `npm run build` |
+| **The world editor** | paint terrain, place 225 supplied props and any of the cast (ten Danish and nineteen Imperial Russian people supplied at 64 px, seven generated at 16 px), give an object one of nine interactions, connect maps, play-test | working; published beside the game at `editor.html` since 10 December 2026, still excluded from `npm run build` |
 | **The investigation** | case 001's *identification* layer: three structured findings against hashed answers, plus unscored free prose | one case |
 
 ### Running it
@@ -116,6 +116,12 @@ have to reconstruct.
   (instructor, 10 December 2026). Both styles ship for now; they are not mixed in
   one map. Moving the case into the supplied-art world is the open work:
   docs/AUDIT.md §3.0.
+- **The Imperial Russian art (11 December 2026) is only half in.** Nineteen
+  characters are cut and placeable in the editor; the four building and prop
+  sheets are masters in docs/references and not cut yet. The copies supplied
+  were reduced WebP files; the villagers come out a quarter short of the cast
+  for that reason. Where the setting goes in the story is the instructor's call.
+  See docs/references/README.md.
 - **Interiors are sparse** and nobody stands in them.
 - **Tested in headless Chrome only.** Firefox and Safari are unverified.
 - **The editor is published, but not part of the game.** Since 10 December 2026

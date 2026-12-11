@@ -117,15 +117,17 @@ const actors = ALL_ASSETS.filter((a) => a.kind === 'sheet' && a.key.startsWith('
 const cast = actors.filter((a) => a.key === 'actor-quay' || a.key.startsWith('actor-folk-'));
 check('all ten supplied characters are in the manifest', cast.length === 10, cast.length);
 /*
- * Two layouts, and no third without a decision. Six columns is the original
+ * Three layouts, and no fourth without a decision. Six columns is the original
  * contract (four walk frames, two breathing idle poses); seven is the cast
- * redrawn on 7 December 2026 (one standing pose, a six-frame cycle). Anything
- * else would fall into actorFrames' all-walk fallback, which is visible but
- * wrong — see src/game/systems/motion.ts.
+ * redrawn on 7 December 2026 (one standing pose, a six-frame cycle); five is
+ * the same shape with a four-frame cycle, for the Imperial Russia sheets of
+ * 11 December 2026. Anything else would fall into actorFrames' all-walk
+ * fallback, which is visible but wrong — see src/game/systems/motion.ts.
  */
-check('every actor sheet is a 4-row sheet of 6 or 7 columns',
-  actors.every((a) => a.columns === 6 || a.columns === 7),
-  actors.filter((a) => a.columns !== 6 && a.columns !== 7).map((a) => a.key));
+const LAYOUTS = [5, 6, 7];
+check('every actor sheet is a 4-row sheet of 5, 6 or 7 columns',
+  actors.every((a) => LAYOUTS.includes(a.columns)),
+  actors.filter((a) => !LAYOUTS.includes(a.columns)).map((a) => a.key));
 
 /*
  * What `columns` claims has to be what the PNG is. BootScene slices the sheet
@@ -159,6 +161,12 @@ check('the seven-column cast stands on column 0 and walks on the other six',
   (() => {
     const f = actorFrames(7);
     return f.idle.length === 1 && f.idle[0] === 0 && f.walk.length === 6 && f.breathe;
+  })());
+
+check('the five-column cast stands on column 0 and walks on the other four',
+  (() => {
+    const f = actorFrames(5);
+    return f.idle.join() === '0' && f.walk.join() === '1,2,3,4' && f.breathe;
   })());
 
 check('the six-column cast walks on 0-3 and breathes on its two drawn poses',

@@ -66,12 +66,16 @@ export interface ActorFrames {
  *   6 columns    0-3 walk, 4-5 the breathing idle pair. The original contract:
  *                the first supplied cast (three poses, ping-ponged) and the
  *                generated 16 px village sheets.
+ *   5 columns    the 7+ rule with a four-pose cycle: 0 standing, 1-4 walk.
+ *                The Imperial Russia family and villagers (11 December 2026),
+ *                whose sheets draw four poses a facing and no standing pose;
+ *                tools/slice-imperial.mjs copies one into column 0.
  *
  * Anything narrower is treated as all-walk, which is wrong but visible, rather
  * than throwing in a scene that is already loading.
  */
 export function actorFrames(columns: number): ActorFrames {
-  if (columns >= 7) {
+  if (columns >= 7 || columns === 5) {
     return {
       walk: Array.from({ length: columns - 1 }, (_, i) => i + 1),
       idle: [0],

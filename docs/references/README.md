@@ -103,6 +103,34 @@ It does not produce a reading, and nothing in this game may make it appear to:
 everything a student reads is DOM text (AGENTS.md §3) and nothing in the game
 interprets a sequence for them (§2).
 
+## The Imperial Russian sheets (11 December 2026)
+
+Seven sheets supplied together, all **reduced, lossy WebP copies** (1125 × 844,
+the villagers 843 × 632) converted losslessly to PNG to serve as masters. The
+full-size originals, if they exist, should replace them: every slice improves
+and nothing else changes. Provenance and terms: the **`imperial-russia`**
+pack's `LICENCE.txt`.
+
+| sheet | what | state |
+|---|---|---|
+| `Imperial Russian Officials Character Sheet.png` | five men in uniform or frock coat: one standing pose, then six-pose walks front, back, right, left | cut, 7 columns |
+| `Imperial Russian Family Character Sheet.png` | a man in naval uniform, a woman in a tiara, four girls, a boy in a sailor suit; 4 × 4 each, rows front, back, left, right | cut, 5 columns |
+| `Imperial Russian Villagers Character Sheet.png` | the family again (small, not cut) and eight villagers, 4 × 4 each | seven cut, 5 columns, **short** |
+| `Imperial Russian Palace Interior Asset Sheet.png` | palace furniture, portraits, chandeliers | not cut |
+| `Imperial Russian Palace Grounds Asset Sheet.png` | palace, church, gatehouse, stables, gates, fountains, topiary | not cut |
+| `Imperial Russian Town Asset Sheet.png` | town houses, stalls, fences, carts, ground tiles, trees | not cut |
+| `Imperial Russian Cemetery Asset Sheet.png` | chapels, gravestones, statues, walls, trees | not cut |
+
+The characters are cut by `tools/slice-imperial.mjs`, whose header has the
+measurements. Unlike the Danish cast they are **resampled**: the officials and
+the family are drawn half again as tall as the cast and are area-averaged down
+(×0.72, ×0.76) so that they stand as tall as the people on the quay. The
+villagers are drawn a quarter *shorter* than the cast and are copied at 1:1,
+because an upscale invents pixels; they read as small until a full-size sheet
+arrives. Even at the same height the two casts are drawn differently — the
+Danish one has bigger heads and broader bodies — which is worth knowing before
+mixing them on one map.
+
 ## `Danish Coastal Village Terrain Tileset.png`
 
 1448 × 1086, RGBA. Eleven materials, each a 3 × 3 patch of fill variants inside

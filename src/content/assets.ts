@@ -128,6 +128,19 @@ export const PACKS: AssetPack[] = [
       + 'picture. Readouts are DOM text (AGENTS.md §3) and nothing in the game '
       + 'interprets them (§2).',
   },
+  {
+    id: 'imperial-russia',
+    title: 'Imperial Russia',
+    author: 'Raphael Ferreira',
+    licence: 'held by the author; supplied to this project',
+    licenceFile: 'public/assets/third-party/imperial-russia/LICENCE.txt',
+    tileSize: 64,
+    approved: true,
+    notes: 'Characters cut out of the three Imperial Russian character sheets in '
+      + 'docs/references by tools/slice-imperial.mjs, which RESAMPLES (downscale '
+      + 'only) to bring them to the cast\u2019s height — read its header. The four '
+      + 'building and prop sheets supplied with them are not cut yet.',
+  },
 ];
 
 /**
@@ -476,6 +489,211 @@ export const ASSETS: Asset[] = [
     source: 'third-party',
     pack: 'danish-harbour',
     note: 'glasses, hair up, white laboratory coat.',
+  },
+  /*
+   * The Imperial Russia cast, cut by tools/slice-imperial.mjs. Same cell, same
+   * row order, named for what they wear for the same reason as the folk above.
+   * The officials walk in six poses like the Danish cast; the family and the
+   * villagers are drawn in four, with a fifth column to stand on. The villagers are SHORT: the only copy of
+   * their sheet draws them a quarter smaller than the cast and they are not
+   * enlarged — a full-size sheet replaces them with no other change.
+   */
+  {
+    kind: 'sheet',
+    key: 'actor-imp-general',
+    file: 'assets/third-party/imperial-russia/actor-imp-general.png',
+    frame: { width: 64, height: 96 },
+    columns: 7,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'green uniform, peaked cap, gold epaulettes.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-guard',
+    file: 'assets/third-party/imperial-russia/actor-imp-guard.png',
+    frame: { width: 64, height: 96 },
+    columns: 7,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'white cap, navy tunic, crossed white belts.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-cossack',
+    file: 'assets/third-party/imperial-russia/actor-imp-cossack.png',
+    frame: { width: 64, height: 96 },
+    columns: 7,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'tall fur hat, long dark coat.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-officer',
+    file: 'assets/third-party/imperial-russia/actor-imp-officer.png',
+    frame: { width: 64, height: 96 },
+    columns: 7,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'red tunic, dark peaked cap.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-scholar',
+    file: 'assets/third-party/imperial-russia/actor-imp-scholar.png',
+    frame: { width: 64, height: 96 },
+    columns: 7,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'grey hair, glasses, brown frock coat.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-epaulettes',
+    file: 'assets/third-party/imperial-russia/actor-imp-epaulettes.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'bearded man, navy uniform, gold epaulettes.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-tiara',
+    file: 'assets/third-party/imperial-russia/actor-imp-tiara.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'tiara, cream gown, lilac sash.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-girl-bow',
+    file: 'assets/third-party/imperial-russia/actor-imp-girl-bow.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'girl, large white bow, blue sash.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-girl-lilac',
+    file: 'assets/third-party/imperial-russia/actor-imp-girl-lilac.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'girl, white headband, lilac sash.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-girl-pink',
+    file: 'assets/third-party/imperial-russia/actor-imp-girl-pink.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'girl, pink bow and sash.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-girl-bows',
+    file: 'assets/third-party/imperial-russia/actor-imp-girl-bows.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'girl, two white bows, pale blue sash.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-sailor-boy',
+    file: 'assets/third-party/imperial-russia/actor-imp-sailor-boy.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'boy, sailor collar, navy shorts.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-satchel',
+    file: 'assets/third-party/imperial-russia/actor-imp-satchel.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'beard, glasses, cream coat, satchel. Drawn ~25% shorter '
+      + 'than the cast; awaiting a full-size sheet.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-peasant',
+    file: 'assets/third-party/imperial-russia/actor-imp-peasant.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'flat cap, beard, belted smock. Drawn ~25% shorter '
+      + 'than the cast; awaiting a full-size sheet.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-headscarf',
+    file: 'assets/third-party/imperial-russia/actor-imp-headscarf.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'pink headscarf, cream apron. Drawn ~25% shorter '
+      + 'than the cast; awaiting a full-size sheet.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-maid',
+    file: 'assets/third-party/imperial-russia/actor-imp-maid.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'white cap, dark dress, white apron. Drawn ~25% shorter '
+      + 'than the cast; awaiting a full-size sheet.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-merchant',
+    file: 'assets/third-party/imperial-russia/actor-imp-merchant.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'fur hat, beard, long red coat. Drawn ~25% shorter '
+      + 'than the cast; awaiting a full-size sheet.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-soldier',
+    file: 'assets/third-party/imperial-russia/actor-imp-soldier.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'green tunic, red-banded cap, white belts. Drawn ~25% shorter '
+      + 'than the cast; awaiting a full-size sheet.',
+  },
+  {
+    kind: 'sheet',
+    key: 'actor-imp-shawl',
+    file: 'assets/third-party/imperial-russia/actor-imp-shawl.png',
+    frame: { width: 64, height: 96 },
+    columns: 5,
+    source: 'third-party',
+    pack: 'imperial-russia',
+    note: 'grey hair, brown fringed shawl. Drawn ~25% shorter '
+      + 'than the cast; awaiting a full-size sheet.',
   },
 ];
 

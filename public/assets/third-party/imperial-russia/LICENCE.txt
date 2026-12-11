@@ -1,0 +1,51 @@
+Imperial Russia pack — licence and provenance
+=============================================
+
+Author:   Raphael Ferreira (instructor, 22240 CRISPR)
+Date:     11 December 2026
+Licence:  Held by the author. Supplied to this project for use in SALTWATER,
+          the 22240 CRISPR investigation game, and published with it.
+
+Origin
+------
+
+Supplied by the instructor in the project's working session on 11 December
+2026 with the instruction to add them to the game, on the same terms as the
+Danish Harbour, Old-World Interior and Field Laboratory packs: produced by the
+author, by hand and/or with a generative image tool under their own account,
+and not from a marketplace, an asset store or a third-party artist.
+
+`approved: true` in PACKS (src/content/assets.ts) records that instruction. If
+any of that provenance is wrong, set `approved: false` and the pack stops
+loading; nothing else changes.
+
+Source sheets
+-------------
+
+    docs/references/Imperial Russian Officials Character Sheet.png     1125 x 844
+    docs/references/Imperial Russian Family Character Sheet.png        1125 x 844
+    docs/references/Imperial Russian Villagers Character Sheet.png      843 x 632
+    docs/references/Imperial Russian Palace Interior Asset Sheet.png   1125 x 844
+    docs/references/Imperial Russian Palace Grounds Asset Sheet.png    1125 x 844
+    docs/references/Imperial Russian Town Asset Sheet.png              1125 x 844
+    docs/references/Imperial Russian Cemetery Asset Sheet.png          1125 x 844
+
+These are the copies supplied in the session: reduced, lossy WebP files,
+converted losslessly to PNG to be the masters. If the full-size originals
+exist, replacing these masters and re-running the tool improves every slice,
+and the Villagers sheet in particular, whose people are a quarter shorter
+than the cast in this copy.
+
+Every PNG beside this licence is cut from the three character sheets by
+
+    tools/slice-imperial.mjs
+
+and is derived, not a source: edit the sheet, not the slices. The four
+building and prop sheets are kept as masters and are not cut yet.
+
+Note on the artwork
+-------------------
+
+Unlike the Danish cast, which is copied at 1:1, these characters are
+area-averaged down (x0.72 for the officials, x0.76 for the family) to stand as
+tall as the cast. The reasoning is at the top of the tool.
