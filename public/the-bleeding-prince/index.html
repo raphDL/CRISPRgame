@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Bleeding Prince — a CRISPR mystery</title>
+  <!--
+    A standalone mission for the SALTWATER / 22240 CRISPR game. It is a static
+    ES-module app: no build step, relative paths only, so it runs from the dev
+    server and from a GitHub Pages subdirectory alike (base game rule: never an
+    absolute path). It imports nothing from the base game and cannot affect it.
+  -->
+  <link rel="stylesheet" href="./mission.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+
+  <main id="scene"><!-- the current location, drawn by engine/render.js --></main>
+
+  <aside id="drawer" hidden><!-- travel / location list --></aside>
+
+  <div id="dialogue" class="overlay" hidden><!-- conversation cards --></div>
+  <div id="panel" class="overlay" hidden><!-- laboratory panels --></div>
+  <div id="modal" class="overlay" hidden><!-- look-at text, hints, endings --></div>
+  <div id="toast" class="toast" hidden></div>
+  <section id="dev" class="dev" hidden><!-- development mode --></section>
+
+  <noscript>This mission needs JavaScript.</noscript>
+  <script type="module" src="./engine/main.js"></script>
+</body>
+</html>
